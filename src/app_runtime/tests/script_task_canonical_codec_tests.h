@@ -482,6 +482,12 @@ inline void v14_fractional_sampling_transport() {
     root.type = LayerType::Root;
     root.bounds = {0, 0, 32, 24};
     auto provider = owned_images();
+    DisplayCommand first_tile;
+    assert(detail::canonical::set_kind(first_tile, 8));
+    first_tile.rect = {1, 3, 1, 4};
+    first_tile.image_paint().image_handle = 73;
+    first_tile.image_paint().object_fit = ObjectFit::Fill;
+
     DisplayCommand image;
     assert(detail::canonical::set_kind(image, 8));
     image.rect = {2, 3, 7, 4};
@@ -490,7 +496,14 @@ inline void v14_fractional_sampling_transport() {
     image.image_paint().object_fit = ObjectFit::Cover;
     const FractionalSampling sampling{{1, 3}, {0, 1}, {26, 3}, {4, 1}};
     assert(encode_fractional_sampling(sampling, image.text));
+    DisplayCommand last_tile;
+    assert(detail::canonical::set_kind(last_tile, 8));
+    last_tile.rect = {10, 3, 1, 4};
+    last_tile.image_paint().image_handle = 73;
+    last_tile.image_paint().object_fit = ObjectFit::Fill;
+    root.display_list.push_back(first_tile);
     root.display_list.push_back(image);
+    root.display_list.push_back(last_tile);
 
     ScriptTaskAppFrameCodecOptions options;
     options.version = kRuntimeFractionalImageFrameVersion;
@@ -507,8 +520,12 @@ inline void v14_fractional_sampling_transport() {
     assert(encode_script_task_app_frame(captured, options, bytes) == Status::Accepted);
     assert(bytes[4] == kRuntimeFractionalImageFrameVersion);
     assert(decode_script_task_app_frame(bytes, options, decoded) == Status::Accepted);
-    assert(decoded.display_list.size() == 1);
-    const auto& round_trip = decoded.display_list.front();
+    assert(decoded.display_list.size() == 3);
+    assert(decoded.display_list.front().text.empty() &&
+           decoded.display_list.front().rect.x == first_tile.rect.x);
+    assert(decoded.display_list.back().text.empty() &&
+           decoded.display_list.back().rect.x == last_tile.rect.x);
+    const auto& round_trip = decoded.display_list[1];
     assert(round_trip.text == image.text &&
         detail::equal_sampling_rects(round_trip.sampling_rect, image.sampling_rect));
     FractionalSampling decoded_sampling;
@@ -542,7 +559,8 @@ inline void v14_fractional_sampling_transport() {
     const std::size_t command_at = detail::canonical::header_bytes +
         detail::canonical::group_bytes(kRuntimeFractionalImageFrameVersion);
     auto bad_anchor = bytes;
-    const std::size_t anchor_width = command_at + 64 + 36 + 8;
+    const std::size_t anchor_width = command_at + detail::canonical::command_bytes +
+        64 + 36 + 8;
     std::fill(bad_anchor.begin() + anchor_width, bad_anchor.begin() + anchor_width + 4, 0);
     ScriptTaskAppFrame sentinel;
     sentinel.viewport = {91, 92, 93, 94};
@@ -550,7 +568,7 @@ inline void v14_fractional_sampling_transport() {
     assert(sentinel.viewport.x == 91 && sentinel.display_list.empty());
 
     auto bad_packet = bytes;
-    const std::size_t packet_at = command_at + detail::canonical::command_bytes;
+    const std::size_t packet_at = command_at + 2 * detail::canonical::command_bytes;
     bad_packet[packet_at + 4] = 255;
     assert(decode_script_task_app_frame(bad_packet, options, sentinel) == Status::Malformed);
     assert(sentinel.viewport.x == 91 && sentinel.display_list.empty());
