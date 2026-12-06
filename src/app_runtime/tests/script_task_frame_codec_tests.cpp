@@ -344,6 +344,20 @@ void codec_capability_tracks_the_selected_core_provider() {
     assert(script_task_app_frame_codec_supports_version(7) == canonical_groups);
     assert(script_task_app_frame_codec_supports_version(8) ==
         (canonical_groups && detail::has_background_clip_transport<DisplayCommand>()));
+    const bool fractional_canonical = detail::canonical::available &&
+        detail::kScriptTaskFractionalImageSamplingAvailable;
+    assert(script_task_app_frame_codec_supports_version(kRuntimeFractionalImageFrameVersion) ==
+           fractional_canonical);
+    if (!fractional_canonical) {
+        ScriptTaskAppFrame frame;
+        frame.viewport = {0, 0, 8, 8};
+        ScriptTaskAppFrameCodecOptions options;
+        options.version = kRuntimeFractionalImageFrameVersion;
+        std::vector<std::uint8_t> unchanged{7, 8, 9};
+        assert(encode_script_task_app_frame(frame, options, unchanged) ==
+               ScriptTaskAppFrameCodecStatus::UnsupportedVersion);
+        assert((unchanged == std::vector<std::uint8_t>{7, 8, 9}));
+    }
     std::cout << "codec capabilities: sampling=" << detail::kScriptTaskSamplingTransportAvailable
               << " groups=" << detail::kScriptTaskGroupTransportAvailable
               << " prepared-v3=" << JELLYFRAME_SCRIPT_TASK_PREPARED_TEXT_API
