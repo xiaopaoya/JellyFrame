@@ -257,6 +257,16 @@ public:
     bool contains(std::uint32_t h) const noexcept override { return h == 73; }
     bool resolve(std::string_view, ResolvedImageResource& out) const override { out.image_handle = 73; return true; }
     bool paint(FrameBuffer& target, const ImagePaintRequest& request) const override { return image(target, request, nullptr); }
+#if JELLYFRAME_SCRIPT_TASK_FRACTIONAL_IMAGE_SAMPLING_API
+    bool paint_fractional(FrameBuffer& target,
+                          const ImagePaintFractionalRequest& request) const override {
+        if (request.image_handle != 73) return false;
+        for (int y = request.clip.y; y < request.clip.y + request.clip.height; ++y)
+            for (int x = request.clip.x; x < request.clip.x + request.clip.width; ++x)
+                target.pixel(x, y) = {31, 97, 173, 255};
+        return true;
+    }
+#endif
 };
 inline RuntimeImageProvider::Handle owned_images() {
     RuntimeImageProvider::Handle out;
@@ -462,6 +472,90 @@ inline void rendering() {
                  "JFTP1/nested group; "
                  "catalog ownership, stale/missing resources, atomic paint refusal and conservative retained damage passed\n";
 }
+
+#if JELLYFRAME_SCRIPT_TASK_FRACTIONAL_IMAGE_SAMPLING_API
+inline void v14_fractional_sampling_transport() {
+    using Status = ScriptTaskAppFrameCodecStatus;
+    if (!script_task_app_frame_codec_supports_version(kRuntimeFractionalImageFrameVersion)) return;
+
+    LayerNode root;
+    root.type = LayerType::Root;
+    root.bounds = {0, 0, 32, 24};
+    auto provider = owned_images();
+    DisplayCommand image;
+    assert(detail::canonical::set_kind(image, 8));
+    image.rect = {2, 3, 7, 4};
+    image.sampling_rect = {1, 3, 9, 4};
+    image.image_paint().image_handle = 73;
+    image.image_paint().object_fit = ObjectFit::Cover;
+    const FractionalSampling sampling{{1, 3}, {0, 1}, {26, 3}, {4, 1}};
+    assert(encode_fractional_sampling(sampling, image.text));
+    root.display_list.push_back(image);
+
+    ScriptTaskAppFrameCodecOptions options;
+    options.version = kRuntimeFractionalImageFrameVersion;
+    options.image_provider_id = provider->id();
+    options.max_commands = 8;
+    options.max_groups = 8;
+    options.max_text_bytes = kFractionalSamplingPacketBytes;
+    options.max_payload_bytes = 8192;
+    ScriptTaskAppFrame captured, decoded;
+    assert(make_script_task_group_frame(root, root.bounds, options, captured) == Status::Accepted);
+    assert(captured.image_provider_id == options.image_provider_id);
+
+    std::vector<std::uint8_t> bytes, repeated;
+    assert(encode_script_task_app_frame(captured, options, bytes) == Status::Accepted);
+    assert(bytes[4] == kRuntimeFractionalImageFrameVersion);
+    assert(decode_script_task_app_frame(bytes, options, decoded) == Status::Accepted);
+    assert(decoded.display_list.size() == 1);
+    const auto& round_trip = decoded.display_list.front();
+    assert(round_trip.text == image.text &&
+        detail::equal_sampling_rects(round_trip.sampling_rect, image.sampling_rect));
+    FractionalSampling decoded_sampling;
+    assert(decode_fractional_sampling(round_trip.text, decoded_sampling));
+    assert(decoded_sampling.x.numerator == sampling.x.numerator &&
+        decoded_sampling.x.denominator == sampling.x.denominator &&
+        decoded_sampling.width.numerator == sampling.width.numerator &&
+        decoded_sampling.width.denominator == sampling.width.denominator);
+    assert(encode_script_task_app_frame(decoded, options, repeated) == Status::Accepted &&
+           repeated == bytes);
+
+    const auto painter = provider->painter();
+    assert(painter.paint_fractional_clipped != nullptr);
+    FrameBuffer painted(32, 24, {0, 0, 0, 0});
+    const ImagePaintFractionalRequest paint_request{
+        round_trip.rect, round_trip.sampling_rect, decoded_sampling,
+        {4, 4, 2, 2}, 73, ObjectFit::Cover, {50, 50}, ImageRendering::Pixelated};
+    assert(painter.paint_fractional_clipped(painted, paint_request, painter.context));
+    assert(painted.pixel(4, 4).r == 31 && painted.pixel(5, 5).b == 173);
+
+    ScriptTaskFrameRendererOptions render_options;
+    render_options.image_provider = provider;
+    ScriptTaskFrameRenderer renderer(painter, render_options);
+    FrameBuffer replay(32, 24, {0, 0, 0, 0});
+    ScriptTaskFrameRenderStatus render_status = ScriptTaskFrameRenderStatus::InvalidFrame;
+    assert(renderer.render_into(decoded, replay, {0, 0, 0, 0},
+                                nullptr, 0, nullptr, &render_status));
+    assert(render_status == ScriptTaskFrameRenderStatus::Accepted);
+    assert(replay.pixel(2, 3).r == 31 && replay.pixel(8, 6).b == 173);
+
+    const std::size_t command_at = detail::canonical::header_bytes +
+        detail::canonical::group_bytes(kRuntimeFractionalImageFrameVersion);
+    auto bad_anchor = bytes;
+    const std::size_t anchor_width = command_at + 64 + 36 + 8;
+    std::fill(bad_anchor.begin() + anchor_width, bad_anchor.begin() + anchor_width + 4, 0);
+    ScriptTaskAppFrame sentinel;
+    sentinel.viewport = {91, 92, 93, 94};
+    assert(decode_script_task_app_frame(bad_anchor, options, sentinel) == Status::Malformed);
+    assert(sentinel.viewport.x == 91 && sentinel.display_list.empty());
+
+    auto bad_packet = bytes;
+    const std::size_t packet_at = command_at + detail::canonical::command_bytes;
+    bad_packet[packet_at + 4] = 255;
+    assert(decode_script_task_app_frame(bad_packet, options, sentinel) == Status::Malformed);
+    assert(sentinel.viewport.x == 91 && sentinel.display_list.empty());
+}
+#endif
 #endif
 #if JELLYFRAME_SCRIPT_TASK_CANONICAL_ABI4_API
 template<class Command, class Node> inline void elliptical_v10_round_trip() {
@@ -843,6 +937,9 @@ inline void run() {
     signed_packet_v2();
 #endif
     rendering();
+#if JELLYFRAME_SCRIPT_TASK_FRACTIONAL_IMAGE_SAMPLING_API
+    v14_fractional_sampling_transport();
+#endif
     canonical_motion_damage(detail::canonical::kVersionV9);
     canonical_command_damage();
     if (detail::canonical::elliptical_available) canonical_motion_damage(detail::canonical::kVersionV10);

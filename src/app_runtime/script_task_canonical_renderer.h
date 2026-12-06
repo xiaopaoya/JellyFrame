@@ -49,7 +49,11 @@ inline bool render(const ScriptTaskAppFrame& frame, FrameBuffer& target, Color b
     if (!script_task_frame_uses_image_provider(frame, options.image_provider)) return fail(ScriptTaskFrameRenderStatus::InvalidFrame);
     if (frame.image_provider_id) image = options.image_provider->painter();
     ScriptTaskAppFrameCodecOptions limits;
-    limits.version = elliptical_available ? 10 : 9; limits.max_commands = limits.max_text_bytes = limits.max_input_targets = limits.max_payload_bytes =
+    const bool has_fractional_image = std::any_of(frame.display_list.begin(), frame.display_list.end(),
+        [](const DisplayCommand& command) { return has_sampling_payload(command); });
+    limits.version = has_fractional_image && kScriptTaskFractionalImageSamplingAvailable
+        ? kRuntimeFractionalImageFrameVersion : elliptical_available ? 10 : 9;
+    limits.max_commands = limits.max_text_bytes = limits.max_input_targets = limits.max_payload_bytes =
         std::numeric_limits<std::size_t>::max();
     limits.max_groups = options.max_groups; limits.max_group_depth = options.max_group_depth;
     limits.max_clips = 65535; limits.max_clip_depth = options.max_clip_depth;

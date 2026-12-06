@@ -1,6 +1,7 @@
 #pragma once
 
 #include "app_runtime/script_task_prepared_text.h"
+#include "app_runtime/script_task_sampling.h"
 #include "render_core/layer_tree.h"
 #include "render_core/software_renderer.h"
 
@@ -45,6 +46,13 @@ public:
     virtual bool resolve(std::string_view package_url, RuntimeResolvedImage& output) const = 0;
     // Paint is synchronous and crop invariant. Refusal leaves pixels intact.
     virtual bool paint(FrameBuffer& target, const RuntimeImagePaintRequest& request) const = 0;
+#if JELLYFRAME_SCRIPT_TASK_FRACTIONAL_IMAGE_SAMPLING_API
+    // Implement when a source can honor exact sampling geometry. The default
+    // refuses without drawing.
+    virtual bool paint_fractional(FrameBuffer&, const ImagePaintFractionalRequest&) const {
+        return false;
+    }
+#endif
 #endif
 #if JELLYFRAME_SCRIPT_TASK_PREPARED_TEXT_API && !JELLYFRAME_SCRIPT_TASK_CANONICAL_TEXT_API
     virtual bool intrinsic_size(std::uint32_t, int&, int&) const { return false; }
@@ -86,6 +94,10 @@ private:
     RuntimeImageProvider() = default;
 #if JELLYFRAME_RUNTIME_IMAGE_API
     bool paint(FrameBuffer& target, const RuntimeImagePaintRequest& request) const;
+#if JELLYFRAME_SCRIPT_TASK_FRACTIONAL_IMAGE_SAMPLING_API
+    bool paint_fractional(FrameBuffer& target,
+                          const ImagePaintFractionalRequest& request) const;
+#endif
 #endif
     std::shared_ptr<const RuntimeImageProviderSource> source_;
     std::uint64_t generation_ = 0;
