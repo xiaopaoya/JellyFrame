@@ -4,6 +4,15 @@
 
 #include "render_core/geometry.h"
 
+#if __has_include("render_core/fractional_image_sampling.h") && \
+    __has_include("render_core/fractional_sampling.h")
+#include "render_core/fractional_image_sampling.h"
+#include "render_core/fractional_sampling.h"
+#define JELLYFRAME_SCRIPT_TASK_FRACTIONAL_IMAGE_SAMPLING_API 1
+#else
+#define JELLYFRAME_SCRIPT_TASK_FRACTIONAL_IMAGE_SAMPLING_API 0
+#endif
+
 #include <type_traits>
 #include <utility>
 
@@ -20,6 +29,9 @@ struct HasCommandSamplingRect<Command, std::void_t<decltype(std::declval<Command
     : std::true_type {};
 
 constexpr bool kScriptTaskSamplingTransportAvailable = HasCommandSamplingRect<DisplayCommand>::value;
+constexpr bool kScriptTaskFractionalImageSamplingAvailable =
+    JELLYFRAME_SCRIPT_TASK_FRACTIONAL_IMAGE_SAMPLING_API &&
+    HasCommandSamplingRect<DisplayCommand>::value;
 
 template <typename Command>
 Rect command_sampling_rect(const Command& command) {

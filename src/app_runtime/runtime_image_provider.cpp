@@ -41,14 +41,14 @@ RuntimeImageProviderStatus RuntimeImageProvider::create(
 }
 
 ImagePainter RuntimeImageProvider::painter() const noexcept {
-#if JELLYFRAME_SCRIPT_TASK_CANONICAL_TEXT_API
-    return {[](FrameBuffer& target, const ImagePaintRequest& request, void* context) {
-        const auto& provider = *static_cast<const RuntimeImageProvider*>(context);
-        return provider.paint(target, request);
-    }, const_cast<RuntimeImageProvider*>(this), false};
-#elif JELLYFRAME_SCRIPT_TASK_PREPARED_TEXT_API
     ImagePainter result;
     result.context = const_cast<RuntimeImageProvider*>(this);
+#if JELLYFRAME_SCRIPT_TASK_CANONICAL_TEXT_API
+    result.paint = [](FrameBuffer& target, const ImagePaintRequest& request, void* context) {
+        const auto& provider = *static_cast<const RuntimeImageProvider*>(context);
+        return provider.paint(target, request);
+    };
+#elif JELLYFRAME_SCRIPT_TASK_PREPARED_TEXT_API
     result.paint = [](FrameBuffer& target, Rect rect, std::uint32_t handle, ObjectFit fit,
                       ObjectPosition position, ImageRendering rendering, void* context) {
         const auto& provider = *static_cast<const RuntimeImageProvider*>(context);
@@ -59,17 +59,20 @@ ImagePainter RuntimeImageProvider::painter() const noexcept {
         const auto& provider = *static_cast<const RuntimeImageProvider*>(context);
         return provider.paint(target, integer_image_request(rect, clip, handle, fit, position, rendering));
     };
-    result.paint_fractional_clipped = [](FrameBuffer& target, const ImagePaintFractionalRequest& request,
+#endif
+#if JELLYFRAME_SCRIPT_TASK_FRACTIONAL_IMAGE_SAMPLING_API
+    result.paint_fractional_clipped = [](FrameBuffer& target,
+                                         const ImagePaintFractionalRequest& request,
                                          void* context) {
         const auto& provider = *static_cast<const RuntimeImageProvider*>(context);
-        return provider.paint(target, request);
+        return provider.paint_fractional(target, request);
     };
+#endif
+#if JELLYFRAME_SCRIPT_TASK_PREPARED_TEXT_API
     result.writes_only_within_rect = true;
     result.supports_tiled_replay = true;
-    return result;
-#else
-    return {};
 #endif
+    return result;
 }
 
 #if JELLYFRAME_RUNTIME_IMAGE_API
@@ -85,6 +88,12 @@ bool RuntimeImageProvider::resolve(std::string_view package_url, RuntimeResolved
 bool RuntimeImageProvider::paint(FrameBuffer& target, const RuntimeImagePaintRequest& request) const {
     return contains(request.image_handle) && source_->paint(target, request);
 }
+#if JELLYFRAME_SCRIPT_TASK_FRACTIONAL_IMAGE_SAMPLING_API
+bool RuntimeImageProvider::paint_fractional(
+    FrameBuffer& target, const ImagePaintFractionalRequest& request) const {
+    return contains(request.image_handle) && source_->paint_fractional(target, request);
+}
+#endif
 #endif
 
 #if JELLYFRAME_SCRIPT_TASK_PREPARED_TEXT_API && !JELLYFRAME_SCRIPT_TASK_CANONICAL_TEXT_API

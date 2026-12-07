@@ -13,6 +13,7 @@
 namespace jellyframe {
 
 constexpr std::uint8_t kRuntimeScalarFrameVersion = 13;
+constexpr std::uint8_t kRuntimeFractionalImageFrameVersion = 14;
 
 constexpr std::uint16_t kScriptTaskNoClip = 0xffffU;
 constexpr std::uint32_t kScriptTaskNoParentClip = 0xffffffffU;

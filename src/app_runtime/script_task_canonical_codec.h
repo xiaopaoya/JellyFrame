@@ -45,11 +45,13 @@ constexpr std::uint8_t kVersionV9 = 9;
 constexpr std::uint8_t kVersionV10 = 10;
 constexpr std::uint8_t kVersionV11 = 11;
 constexpr std::uint8_t kVersionV12 = 12;
+constexpr std::uint8_t kVersionV14 = kRuntimeFractionalImageFrameVersion;
 constexpr bool contextual_available = JELLYFRAME_RUNTIME_CONTEXTUAL_TEXT_API && JELLYFRAME_RUNTIME_SHAPED_LAYOUT_API;
 inline bool selected_version(std::uint8_t version) {
     return ((version==kVersionV9 || version==kVersionV10) && available) ||
            (version==kVersionV11 && available && JELLYFRAME_RUNTIME_SHAPED_TEXT_API && !JELLYFRAME_RUNTIME_CONTEXTUAL_TEXT_API) ||
-           (version==kVersionV12 && contextual_available);
+           (version==kVersionV12 && contextual_available) ||
+           (version==kVersionV14 && available && kScriptTaskFractionalImageSamplingAvailable);
 }
 inline std::size_t group_bytes(std::uint8_t version) { return version >= kVersionV10 ? group_bytes_v10 : group_bytes_v9; }
 constexpr std::size_t shaped_text_record_bytes = 52;
@@ -261,6 +263,8 @@ template<class C> inline bool valid_command(const C& c, std::uint8_t version = k
         const auto p = legacy_command_fields(c);
         if (static_cast<unsigned>(p.object_fit) > 4 || static_cast<unsigned>(p.image_rendering) > 2 ||
             !valid_clip(command_background_paint_clip(c)) || !valid_radius_y(p.border_radius, radius_y(c), version)) return false;
+        if (version == kVersionV14 &&
+            !valid_rect(jellyframe::detail::command_sampling_rect(c))) return false;
     } else {
       if constexpr (has_css_shadow_paint<C>::value) {
         const auto& p = c.css_shadow_paint();
@@ -268,8 +272,24 @@ template<class C> inline bool valid_command(const C& c, std::uint8_t version = k
             static_cast<unsigned>(p.mode) > 1 || (p.flags & ~1U)) return false;
       } else return false;
     }
-    // Non-text canonical paints never use ABI9 fractional/extension packets.
-    return (k == 6 || k == 7) || c.text.empty();
+    if (version == kVersionV14 && has_sampling_payload(c)) {
+#if JELLYFRAME_SCRIPT_TASK_FRACTIONAL_IMAGE_SAMPLING_API
+        if (k != 8 || !kScriptTaskFractionalImageSamplingAvailable) return false;
+        FractionalSampling sampling;
+        Rect support;
+        if (!decode_fractional_sampling(c.text, sampling) ||
+            !fractional_sampling_bounds(
+                jellyframe::detail::command_sampling_rect(c), sampling, support)) return false;
+#else
+        return false;
+#endif
+    }
+    if (version == kVersionV14 && k == 8 &&
+        !valid_rect(jellyframe::detail::command_sampling_rect(c))) return false;
+    // Fractional packets are image-only in v14 until gradient sampling has a
+    // qualified Core raster path. Older canonical versions retain empty payloads.
+    return (k == 6 || k == 7) || c.text.empty() ||
+        (version == kVersionV14 && k == 8 && has_sampling_payload(c));
 }
 
 template<class C> inline void put_command(std::vector<std::uint8_t>& b, std::size_t at, const C& c,
@@ -310,6 +330,8 @@ template<class C> inline void put_command(std::vector<std::uint8_t>& b, std::siz
         u32(b, at + 20, p.object_position.y_percent); u32(b, at + 24, static_cast<unsigned>(p.image_rendering));
         u32(b, at + 28, p.border_radius);
         if (version >= kVersionV10) u32(b, at + 32, effective_radius_y(p.border_radius, radius_y(c)));
+        if (version >= kVersionV14)
+            rect(b, at + 36, jellyframe::detail::command_sampling_rect(c));
     } else {
       if constexpr (has_css_shadow_paint<C>::value) {
         const auto& p = c.css_shadow_paint(); rect(b, at, p.border_box); rect(b, at + 16, p.padding_box);
@@ -354,13 +376,16 @@ template<class C> inline bool get_command(const std::vector<std::uint8_t>& b, st
         if (version >= kVersionV10) { const int y = i32(b, at + 36); if (!valid_radius_encoding(y)) return false; set_radius_y(c, y); }
     } else if (k == 8) {
         if (u32(b, at + 12) > 4 || u32(b, at + 24) > 2 ||
-            !zero(b, at + (version >= kVersionV10 ? 36 : 32), version >= kVersionV10 ? 28 : 32)) return false;
+            !zero(b, at + (version >= kVersionV14 ? 52 : version >= kVersionV10 ? 36 : 32),
+                  version >= kVersionV14 ? 12 : version >= kVersionV10 ? 28 : 32)) return false;
         auto p = legacy_command_fields(c); p.image_handle = u32(b, at); const auto q = paint_clip(b, at + 4);
         p.object_fit = static_cast<ObjectFit>(u32(b, at + 12));
         p.object_position = {i32(b, at + 16), i32(b, at + 20)};
         p.image_rendering = static_cast<ImageRendering>(u32(b, at + 24)); p.border_radius = i32(b, at + 28);
         apply_legacy_command_fields(c, p); set_command_background_paint_clip(c, q);
         if (version >= kVersionV10) { const int y = i32(b, at + 32); if (!valid_radius_encoding(y)) return false; set_radius_y(c, y); }
+        if (version >= kVersionV14)
+            jellyframe::detail::set_command_sampling_rect(c, rect(b, at + 36));
     } else {
       if constexpr (has_css_shadow_paint<C>::value) {
         if (b[at + 62] > 1 || b[at + 63] > 1) return false;
@@ -412,12 +437,14 @@ inline Status validate(const ScriptTaskAppFrame& f, const ScriptTaskAppFrameCode
     if (f.clips.size() > o.max_clips || f.clips.size() > 65535) return Status::TooManyClips;
     auto status = validate_groups(f, o.max_groups, o.max_group_depth, o.version); if (status != Status::Accepted) return status;
     if (o.version < kVersionV11 && !f.shaped_text.empty()) return Status::UnsupportedTextFeature;
-    if (o.version >= kVersionV11 && (!f.clips.empty() || !f.command_ellipses.empty() || !f.display_clip_indices.empty() ||
+    if ((o.version == kVersionV11 || o.version == kVersionV12) &&
+        (!f.clips.empty() || !f.command_ellipses.empty() || !f.display_clip_indices.empty() ||
         f.groups.size() != 1 || f.groups[0].type != LayerType::Root || f.groups[0].parent != kScriptTaskNoParentClip ||
         f.groups[0].has_clip || f.groups[0].has_transform || f.groups[0].opacity != 1.0F ||
         f.groups[0].transform.translate_x != 0 || f.groups[0].transform.translate_y != 0 ||
         f.groups[0].transform.scale_x != 1 || f.groups[0].transform.scale_y != 1 ||
         f.groups[0].transform.rotate_degrees != 0)) return Status::UnsupportedGroupFeature;
+    if (o.version == kVersionV14 && !f.shaped_text.empty()) return Status::UnsupportedTextFeature;
     std::vector<std::size_t> depths;
     for (const auto& c : f.clips) {
         const auto index = depths.size();

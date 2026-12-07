@@ -262,6 +262,8 @@ bool point_in_clip_chain(const ScriptTaskAppFrame& frame, std::uint16_t clip_ind
 bool script_task_app_frame_codec_supports_version(std::uint8_t version) {
     return (version == 9 && detail::canonical::available) ||
         (version == 10 && detail::canonical::elliptical_available) ||
+        (version == kRuntimeFractionalImageFrameVersion &&
+         detail::canonical::selected_version(version)) ||
         (version == kRuntimeShapedFrameVersion && detail::canonical::selected_version(version)) ||
         (version >= kVersionV1 && version <= kVersionV4) ||
         (version == kVersionV5 && detail::kScriptTaskSamplingTransportAvailable) ||
@@ -277,7 +279,9 @@ bool script_task_app_frame_codec_supports_version(std::uint8_t version) {
 ScriptTaskAppFrameCodecStatus encode_script_task_app_frame(const ScriptTaskAppFrame& frame,
                                                             const ScriptTaskAppFrameCodecOptions& options,
                                                             std::vector<std::uint8_t>& output) {
-    if (options.version == 9 || options.version == 10 || options.version == kRuntimeShapedFrameVersion)
+    if (options.version == 9 || options.version == 10 ||
+        options.version == kRuntimeShapedFrameVersion ||
+        options.version == kRuntimeFractionalImageFrameVersion)
         return detail::canonical::encode(frame, options, output);
     if (!frame.shaped_text.empty()) return ScriptTaskAppFrameCodecStatus::UnsupportedTextFeature;
     if (options.version == kRuntimeScalarFrameVersion && !valid_scalar_image_namespace(frame))
@@ -509,8 +513,11 @@ ScriptTaskAppFrameCodecStatus encode_script_task_app_frame(const ScriptTaskAppFr
 ScriptTaskAppFrameCodecStatus decode_script_task_app_frame(const std::vector<std::uint8_t>& input,
                                                             const ScriptTaskAppFrameCodecOptions& options,
                                                             ScriptTaskAppFrame& output) {
-    if (options.version == 9 || options.version == 10 || options.version == kRuntimeShapedFrameVersion ||
-        (input.size() > 4 && (input[4] == 9 || input[4] == 10 || (input[4] == 11 || input[4] == 12)))) {
+    if (options.version == 9 || options.version == 10 ||
+        options.version == kRuntimeShapedFrameVersion ||
+        options.version == kRuntimeFractionalImageFrameVersion ||
+        (input.size() > 4 && (input[4] == 9 || input[4] == 10 ||
+         input[4] == 11 || input[4] == 12 || input[4] == kRuntimeFractionalImageFrameVersion))) {
         if (input.size() > 4 && options.version != input[4]) return ScriptTaskAppFrameCodecStatus::UnsupportedVersion;
         return detail::canonical::decode(input, options, output);
     }
@@ -767,7 +774,8 @@ ScriptTaskAppFrameCodecStatus make_script_task_group_frame(
     const LayerNode& root, Rect viewport, const ScriptTaskAppFrameCodecOptions& limits,
     ScriptTaskAppFrame& output) {
     using Status = ScriptTaskAppFrameCodecStatus;
-    if (limits.version == 9 || limits.version == kRuntimeShapedFrameVersion)
+    if (limits.version == 9 || limits.version == kRuntimeShapedFrameVersion ||
+        limits.version == kRuntimeFractionalImageFrameVersion)
         return detail::canonical::capture(root, viewport, limits, output);
     if (limits.version == 10) {
         if (!detail::canonical::elliptical_available) return Status::UnsupportedVersion;
@@ -1077,6 +1085,8 @@ ScriptTaskAppFrameTakeStatus take_script_task_app_frame(
     if (!(((options.version == 7 || options.version == kRuntimeScalarFrameVersion) && JELLYFRAME_SCRIPT_TASK_PREPARED_TEXT_API) ||
           (options.version == 9 && detail::canonical::available) ||
           (options.version == 10 && detail::canonical::elliptical_available) ||
+          (options.version == kRuntimeFractionalImageFrameVersion &&
+           detail::canonical::selected_version(options.version)) ||
           (options.version == kRuntimeShapedFrameVersion && detail::canonical::selected_version(options.version))))
         return ScriptTaskAppFrameTakeStatus::TextCatalogRejected;
     auto catalog = supervisor.text_catalog(session);
@@ -1099,7 +1109,9 @@ ScriptTaskAppFrameTakeStatus take_script_task_app_frame(
         return ScriptTaskAppFrameTakeStatus::TextCatalogRejected;
 #endif
     }
-    if (options.version == 9 || options.version == 10 || options.version == kRuntimeShapedFrameVersion ||
+    if (options.version == 9 || options.version == 10 ||
+        options.version == kRuntimeShapedFrameVersion ||
+        options.version == kRuntimeFractionalImageFrameVersion ||
         options.version == kRuntimeScalarFrameVersion) {
         accepted.images_ = supervisor.image_provider(session);
         if (!script_task_frame_uses_image_provider(accepted.frame_, accepted.images_))
