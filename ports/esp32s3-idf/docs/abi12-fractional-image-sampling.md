@@ -23,10 +23,10 @@ device's accepted key ID.
 ```powershell
 $runtime = 'E:\Workspaces\Runtime-anonymous-grid-owner-20261206'
 $idf = 'E:\CodexTemp\abi4-mainline-20261115\idf-v5.3.1'
-$trustManifest = 'E:\Experiments\ws147-abi12-fractional-trust.json'
+$trustManifest = 'E:\Experiments\ws147-abi12-fractional-trust-20261207.json'
 & "$idf\export.ps1"
-$buildDir = 'E:\Experiments\ws147-abi12-fractional-acceptance'
-$coreDir = 'E:\Experiments\render-core-0.15.0\jellyframe-render-core-0.15.0'
+$buildDir = 'E:\Experiments\ws147-abi12-fractional-painter-5m-clean-idf-20261208-rebuild'
+$coreDir = 'E:\Experiments\render-core-0.15.0-idf-source-20261207\jellyframe-render-core-0.15.0'
 idf.py -C "$runtime\ports\esp32s3-idf" -B $buildDir `
   -D "SDKCONFIG=$buildDir\sdkconfig" `
   -D "SDKCONFIG_DEFAULTS=sdkconfig.ws147_core_text.defaults;sdkconfig.ws147_installed_worker_acceptance.defaults;sdkconfig.ws147_shaped_install_5m.defaults" `
