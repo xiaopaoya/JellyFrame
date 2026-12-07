@@ -1,6 +1,7 @@
 #pragma once
 
 #include "app_runtime/script_task_prepared_text.h"
+#include "app_runtime/script_task_sampling.h"
 #include "app_runtime/runtime_shaped_text_binding.h"
 
 // Keep installed-frame selection and resource admission on the same boundary.
@@ -43,7 +44,13 @@ inline std::uint8_t installed_text_pipeline_frame_version(const jellyframe::AppI
 #endif
 #if defined(CONFIG_JELLYFRAME_ESP32S3_ENABLE_CORE_TEXT_SYSTEM) && CONFIG_JELLYFRAME_ESP32S3_ENABLE_CORE_TEXT_SYSTEM
 #if JELLYFRAME_SCRIPT_TASK_CANONICAL_TEXT_API
+#if JELLYFRAME_SCRIPT_TASK_FRACTIONAL_IMAGE_SAMPLING_API && \
+    defined(CONFIG_JELLYFRAME_ESP32S3_ENABLE_BMP_IMAGE_ADAPTER) && \
+    CONFIG_JELLYFRAME_ESP32S3_ENABLE_BMP_IMAGE_ADAPTER
+    constexpr std::uint8_t version = jellyframe::kRuntimeFractionalImageFrameVersion;
+#else
     constexpr std::uint8_t version = 10;
+#endif
 #else
     constexpr std::uint8_t version = jellyframe::kRuntimeScalarFrameVersion;
 #endif
@@ -51,6 +58,26 @@ inline std::uint8_t installed_text_pipeline_frame_version(const jellyframe::AppI
 #else
     return jellyframe::script_task_app_frame_codec_supports_version(5) ? 5 : 4;
 #endif
+}
+
+inline bool installed_partial_frame_supported(std::uint8_t version) {
+#if defined(CONFIG_JELLYFRAME_ESP32S3_ENABLE_CORE_TEXT_SYSTEM) && \
+    CONFIG_JELLYFRAME_ESP32S3_ENABLE_CORE_TEXT_SYSTEM
+#if JELLYFRAME_SCRIPT_TASK_CANONICAL_TEXT_API
+    if (version == 10) return jellyframe::script_task_app_frame_codec_supports_version(version);
+#if JELLYFRAME_SCRIPT_TASK_FRACTIONAL_IMAGE_SAMPLING_API && \
+    defined(CONFIG_JELLYFRAME_ESP32S3_ENABLE_BMP_IMAGE_ADAPTER) && \
+    CONFIG_JELLYFRAME_ESP32S3_ENABLE_BMP_IMAGE_ADAPTER
+    if (version == jellyframe::kRuntimeFractionalImageFrameVersion)
+        return jellyframe::script_task_app_frame_codec_supports_version(version);
+#endif
+#endif
+#if JELLYFRAME_RUNTIME_CONTEXTUAL_TEXT_API && JELLYFRAME_RUNTIME_CONTEXTUAL_LAYOUT_API
+    if (version == jellyframe::kRuntimeShapedFrameVersion)
+        return jellyframe::script_task_app_frame_codec_supports_version(version);
+#endif
+#endif
+    return false;
 }
 
 inline bool installed_text_pipeline_supported(const jellyframe::AppInstalledTextPipeline& pipeline) {

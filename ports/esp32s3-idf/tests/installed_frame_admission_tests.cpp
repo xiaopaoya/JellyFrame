@@ -12,12 +12,36 @@ int main() {
     using Status = jellyframe::AppInstalledTextPipelineStatus;
     if (jellyframe_esp32s3::installed_text_pipeline_supported(pipeline)) return 1;
     pipeline.status = Status::Scalar;
+#if JELLYFRAME_TEST_CORE_TEXT && JELLYFRAME_SCRIPT_TASK_CANONICAL_TEXT_API && \
+    JELLYFRAME_SCRIPT_TASK_FRACTIONAL_IMAGE_SAMPLING_API && JELLYFRAME_TEST_BMP
+    constexpr std::uint8_t expected_scalar_version = jellyframe::kRuntimeFractionalImageFrameVersion;
+#elif JELLYFRAME_TEST_CORE_TEXT && JELLYFRAME_SCRIPT_TASK_CANONICAL_TEXT_API
+    constexpr std::uint8_t expected_scalar_version = 10;
+#elif JELLYFRAME_TEST_CORE_TEXT
+    constexpr std::uint8_t expected_scalar_version = jellyframe::kRuntimeScalarFrameVersion;
+#else
+    constexpr std::uint8_t expected_scalar_version =
+        jellyframe::detail::kScriptTaskSamplingTransportAvailable ? 5 : 4;
+#endif
     const bool scalar_supported = !JELLYFRAME_TEST_CORE_TEXT ||
         (JELLYFRAME_SCRIPT_TASK_TEXT_RESOURCE_API && jellyframe::script_task_app_frame_codec_supports_version(
-            JELLYFRAME_SCRIPT_TASK_CANONICAL_TEXT_API ? 10 : jellyframe::kRuntimeScalarFrameVersion));
+            expected_scalar_version));
+    if (jellyframe_esp32s3::installed_text_pipeline_frame_version(pipeline) !=
+        (scalar_supported ? expected_scalar_version : 0)) return 1;
+    if (jellyframe_esp32s3::installed_partial_frame_supported(10) !=
+        bool(JELLYFRAME_TEST_CORE_TEXT && JELLYFRAME_SCRIPT_TASK_CANONICAL_TEXT_API &&
+             jellyframe::script_task_app_frame_codec_supports_version(10))) return 1;
 #if JELLYFRAME_TEST_CORE_TEXT && JELLYFRAME_SCRIPT_TASK_PREPARED_TEXT_API && !JELLYFRAME_SCRIPT_TASK_CANONICAL_TEXT_API
     if (!jellyframe::script_task_app_frame_codec_supports_version(jellyframe::kRuntimeScalarFrameVersion)) return 1;
     if (jellyframe_esp32s3::installed_text_pipeline_frame_version(pipeline) != jellyframe::kRuntimeScalarFrameVersion) return 1;
+#endif
+#if JELLYFRAME_TEST_CORE_TEXT && JELLYFRAME_SCRIPT_TASK_CANONICAL_TEXT_API && \
+    JELLYFRAME_SCRIPT_TASK_FRACTIONAL_IMAGE_SAMPLING_API && JELLYFRAME_TEST_BMP
+    if (!jellyframe_esp32s3::installed_partial_frame_supported(
+            jellyframe::kRuntimeFractionalImageFrameVersion)) return 1;
+#else
+    if (jellyframe_esp32s3::installed_partial_frame_supported(
+            jellyframe::kRuntimeFractionalImageFrameVersion)) return 1;
 #endif
     if (jellyframe_esp32s3::installed_text_pipeline_supported(pipeline) != scalar_supported) return 1;
 #if !JELLYFRAME_TEST_CORE_TEXT

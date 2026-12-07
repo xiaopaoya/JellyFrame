@@ -296,6 +296,9 @@ class Ws147DeviceProviderReleaseTests(unittest.TestCase):
     def test_package_trust_receipt_is_archived_and_must_match_generated_table(self) -> None:
         self._exercise_build_dir(11, custom_sdkconfig=True, trust_receipt=True)
 
+    def test_fractional_sampling_profile_is_reported_without_changing_wire_bits(self) -> None:
+        self._exercise_build_dir(12, custom_sdkconfig=True)
+
     def _exercise_build_dir(self, abi: int, *, custom_sdkconfig: bool = False,
                             trust_receipt: bool = False) -> None:
         with tempfile.TemporaryDirectory(prefix="jellyframe-ws147-build-dir-") as directory:
@@ -309,8 +312,9 @@ class Ws147DeviceProviderReleaseTests(unittest.TestCase):
             with factory.open("wb") as stream:
                 stream.truncate(16 * 1024 * 1024)
             identity = "a" * 64
+            core_version = "0.15.0" if abi >= 12 else "0.9.0-dev"
             (generated / "jellyframe_render_core_port_provenance.txt").write_text(
-                f"package=0.9.0-dev\nabi={abi}\nprofile=render-core-default\nsource={identity}\nfiles=163\n",
+                f"package={core_version}\nabi={abi}\nprofile=render-core-default\nsource={identity}\nfiles=163\n",
                 encoding="utf-8")
             (generated / "jellyframe_render_core_source_manifest.json").write_text(json.dumps({
                 "sourceHash": identity, "sourceFileCount": 163, "files": [],
@@ -323,9 +327,11 @@ class Ws147DeviceProviderReleaseTests(unittest.TestCase):
                 core_features.remove('text.shaping')
                 core_features += ['text.contextual-jfsp2','text.contextual-layout',
                                   'css.length-math','css.counters','css.borders','css.tables','css.positioned-sizing']
+            if abi >= 12:
+                core_features.append('paint.fractional-image-sampling')
             generated_profile = generated / "jellyframe_render_core_profile.json"
             generated_profile.write_text(json.dumps({
-                "schemaVersion": 1, "packageVersion": "0.9.0-dev", "engineAbi": abi,
+                "schemaVersion": 1, "packageVersion": core_version, "engineAbi": abi,
                 "profileId": "render-core-default", "features": core_features,
             }), encoding="utf-8")
             description_path = build / "project_description.json"
@@ -372,7 +378,7 @@ class Ws147DeviceProviderReleaseTests(unittest.TestCase):
                 image.write(firmware.read_bytes())
             build_manifest, _ = write_build_evidence(
                 root, firmware, revision="a" * 40, image_version="0.6.2-ws147.build-dir-test",
-                core_version="0.9.0-dev", core_abi=abi, families=core_features)
+                core_version=core_version, core_abi=abi, families=core_features)
             common = [
                 sys.executable, str(PACKAGER), "--firmware", str(firmware),
                 "--factory-image", str(factory), *identity_args(build_manifest, generated_profile),
@@ -432,7 +438,7 @@ class Ws147DeviceProviderReleaseTests(unittest.TestCase):
             release = Path(json.loads(completed.stdout)["release"])
             manifest_path = release / "developer-image" / "ws147-developer-image.manifest.json"
             manifest = device_image_manifest.parse_device_image_manifest(manifest_path.read_bytes())
-            self.assertEqual(manifest["renderCore"], {"version": "0.9.0-dev", "abi": abi})
+            self.assertEqual(manifest["renderCore"], {"version": core_version, "abi": abi})
             self.assertEqual(manifest['profile']['featureFamilies'],core_features)
             self.assertEqual(manifest["buildProvenance"], {
                 "renderCoreSourceIdentity": identity,

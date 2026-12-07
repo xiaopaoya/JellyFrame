@@ -64,6 +64,12 @@ class PackageInspectionTests(unittest.TestCase):
         base = ['core.document', 'core.paint']
         self.assertEqual(supported_text_pipelines(4, base + ['text.shaping']), ('jfsp1-block-v11',))
         contextual = ['text.contextual-jfsp2', 'text.contextual-layout']
+        fractional_sampling = ['paint.fractional-image-sampling']
+        for abi in (12, 13):
+            with self.subTest(abi=abi):
+                self.assertEqual(supported_text_pipelines(abi, base + fractional_sampling), ())
+        with self.assertRaisesRegex(ValueError, 'paint.fractional-image-sampling requires Core ABI 12 or later'):
+            supported_text_pipelines(11, base + fractional_sampling)
         for abi in (9, 10):
             with self.subTest(abi=abi):
                 self.assertEqual(supported_text_pipelines(abi, base + contextual), ('jfsp2-block-v12',))
@@ -324,6 +330,7 @@ class InstallCapacityTests(unittest.TestCase):
 
     def test_cpp_and_host_feature_wire_assignments_match(self):
         import re
+        from device_render_core_capabilities import KNOWN_FEATURE_FAMILIES
         header=(ROOT/'src/device_runtime_contracts/device_runtime_protocol.h').read_text()
         pairs=re.findall(r'DeviceRenderCoreFeature(\w+)\s*=\s*1u\s*<<\s*(\d+)',header)
         expected_names=('Document','Paint','FlexGrid','ModernPaint','AdvancedForms','Canvas2d',
@@ -331,6 +338,8 @@ class InstallCapacityTests(unittest.TestCase):
                         'Counters','Borders','Tables','PositionedSizing')
         self.assertEqual(dict(pairs),{name:str(bit) for bit,name in enumerate(expected_names)})
         self.assertEqual(set(provider.FEATURE_FAMILIES),{1<<bit for bit in range(len(expected_names))})
+        self.assertNotIn("paint.fractional-image-sampling", provider.FEATURE_FAMILIES.values())
+        self.assertIn("paint.fractional-image-sampling", KNOWN_FEATURE_FAMILIES)
 
     def prepare(self, root, size=3 * 1024 * 1024, cap=1024):
         build = root / 'build'

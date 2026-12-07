@@ -448,9 +448,7 @@ void run_installed_bundle_ui(InstalledBundleScriptSession* state) {
     auto region_sink = make_packed_rgb565_sink(panel);
 #if JELLYFRAME_ESP32S3_INSTALLED_TEXT_ENABLED
     const auto frame_version = installed_text_pipeline_frame_version(state->text_pipeline);
-    const bool partial_frame_supported =
-        (JELLYFRAME_SCRIPT_TASK_CANONICAL_TEXT_API && frame_version == 10) ||
-        (JELLYFRAME_RUNTIME_CONTEXTUAL_TEXT_API && frame_version == jellyframe::kRuntimeShapedFrameVersion);
+    const bool partial_frame_supported = installed_partial_frame_supported(frame_version);
     const bool partial_enabled = board.profile.id == boards::BoardId::WaveshareEsp32s3TouchLcd147 &&
         board.hardware_display_ready && board.packed_flush != nullptr && partial_frame_supported;
 #else
