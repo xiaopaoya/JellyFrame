@@ -1097,6 +1097,50 @@ jobs:
           -R '^(jellyframe_app_runtime_tests|jellyframe_device_runtime_contracts_tests|jellyframe_esp32s3_resource_reference_tests|jellyframe_esp32s3_band_navigation_tests|jellyframe_esp32s3_image_metadata_tests)$'
           --output-on-failure
 
+      - name: Checkout pinned JerryScript for the ABI12 Worker consumer
+        uses: actions/checkout@v5
+        with:
+          repository: jerryscript-project/jerryscript
+          ref: b7069350c2e52e7dc721dfb75f067147bd79b39b
+          path: third_party/jerryscript
+
+      - name: Build pinned JerryScript
+        run: |
+          python tools/dependencies/patch_jerryscript.py --source-root third_party/jerryscript
+          python third_party/jerryscript/tools/build.py --clean \
+            --cmake-param=-DJERRY_VM_HALT=ON \
+            --lto=OFF \
+            --compile-flag=-Wno-error=unterminated-string-initialization
+
+      - name: Configure ABI12 installed-package Worker consumer
+        run: >
+          cmake -S . -B build/abi12-installed-fractional-worker -G Ninja
+          -DCMAKE_BUILD_TYPE=Release
+          -DJELLYFRAME_RENDER_CORE_PROVIDER=package
+          -DJELLYFRAME_RENDER_CORE_PACKAGE_DIR=${{ github.workspace }}/build/render-core-install
+          -DJELLYFRAME_BUILD_RENDER_CORE_TESTS=OFF
+          -DJELLYFRAME_BUILD_SCRIPTING=ON
+          -DJELLYFRAME_BUILD_SCRIPT_TASK_RUNTIME=ON
+          -DJELLYFRAME_ENABLE_R3_SCRIPT_EVENTS=ON
+          -DJELLYFRAME_ENABLE_NODE_IDENTITY=OFF
+          -DJELLYFRAME_BUILD_EXAMPLES=ON
+          -DJELLYFRAME_BUILD_BENCHMARKS=OFF
+          -DJELLYFRAME_BUILD_SAMPLE_REGRESSION_TESTS=OFF
+          -DJELLYFRAME_BUILD_TESTS=ON
+          -DJERRYSCRIPT_ROOT=${{ github.workspace }}/third_party/jerryscript
+
+      - name: Build ABI12 installed fractional Worker consumer
+        run: >
+          cmake --build build/abi12-installed-fractional-worker
+          --target jellyframe_esp32s3_installed_resource_owner_tests
+          --parallel
+
+      - name: Run ABI12 installed fractional Worker consumer
+        run: >
+          ctest --test-dir build/abi12-installed-fractional-worker
+          -R '^jellyframe_esp32s3_installed_resource_owner_tests$'
+          --output-on-failure
+
   released-abi4-installed-consumers:
     name: Released Core ABI4 Installed Consumers (${{ matrix.profile }})
     if: github.event_name != 'workflow_dispatch'
