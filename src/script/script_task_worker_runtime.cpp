@@ -1161,7 +1161,8 @@ bool ScriptTaskWorkerRuntime::State::rebuild_pipeline() {
     {
 #if defined(JELLYFRAME_RENDER_CORE_STRICT_LAYER_BUILD_API_VERSION) && JELLYFRAME_RENDER_CORE_STRICT_LAYER_BUILD_API_VERSION >= 1
         if (options_.frame_codec.version == 10 ||
-            options_.frame_codec.version >= kRuntimeScalarFrameVersion) {
+            options_.frame_codec.version == kRuntimeScalarFrameVersion ||
+            options_.frame_codec.version == kRuntimeFractionalImageFrameVersion) {
             const auto status = layer_builder.build_strict(*layout_tree, layer_tree);
             if (status == LayerTreeBuildStatus::LayerLimit || status == LayerTreeBuildStatus::CommandLimit) {
                 if (telemetry_.published_frame_seq == 0 || telemetry_.ui_accepted_frame_seq == 0)
