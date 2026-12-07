@@ -55,6 +55,11 @@ public:
     bool paint(jellyframe::FrameBuffer& target,
                const jellyframe::RuntimeImagePaintRequest& request);
 
+#if JELLYFRAME_SCRIPT_TASK_FRACTIONAL_IMAGE_SAMPLING_API
+    bool paint_fractional(jellyframe::FrameBuffer& target,
+                          const jellyframe::ImagePaintFractionalRequest& request);
+#endif
+
     const ImageAdapterStats& stats() const { return stats_; }
 
 private:
@@ -89,6 +94,17 @@ private:
     const Entry* find(std::uint32_t handle) const;
     bool decode_cached(Entry& entry);
     CacheStatus decode(std::string_view url, std::string_view bytes, Entry& entry);
+#if JELLYFRAME_SCRIPT_TASK_FRACTIONAL_IMAGE_SAMPLING_API
+    bool paint_sampled(jellyframe::FrameBuffer& target,
+                       const jellyframe::Rect& rect,
+                       const jellyframe::Rect& sampling_rect,
+                       const jellyframe::FractionalSampling& sampling,
+                       const jellyframe::Rect& clip,
+                       std::uint32_t image_handle,
+                       jellyframe::ObjectFit object_fit,
+                       jellyframe::ObjectPosition object_position,
+                       jellyframe::ImageRendering image_rendering);
+#endif
 };
 
 jellyframe::ImageHandleResolver make_bmp_image_resolver(BmpImageAdapter& adapter);

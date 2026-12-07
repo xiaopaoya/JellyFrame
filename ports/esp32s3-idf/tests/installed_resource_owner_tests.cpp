@@ -45,6 +45,23 @@ std::vector<std::uint8_t> one_pixel_bmp() {
     return bytes;
 }
 
+std::vector<std::uint8_t> two_pixel_bmp() {
+    std::vector<std::uint8_t> bytes(62, 0);
+    bytes[0] = 'B';
+    bytes[1] = 'M';
+    write_u32(bytes, 2, static_cast<std::uint32_t>(bytes.size()));
+    write_u32(bytes, 10, 54);
+    write_u32(bytes, 14, 40);
+    write_u32(bytes, 18, 2);
+    write_u32(bytes, 22, 1);
+    bytes[26] = 1;
+    bytes[28] = 24;
+    write_u32(bytes, 34, 8);
+    bytes[56] = 0xff;
+    bytes[58] = 0xff;
+    return bytes;
+}
+
 InstalledResourceSnapshot snapshot_with_image(std::vector<std::uint8_t> image) {
     InstalledResourceSnapshot snapshot;
     std::vector<InstalledResourceReference> references;
@@ -229,6 +246,58 @@ int run_installed_resource_owner_tests() {
                resolved.image_handle == 0,
                "provider should reject a non-local URL and clear output")) return 1;
 
+#if JELLYFRAME_SCRIPT_TASK_FRACTIONAL_IMAGE_SAMPLING_API
+    {
+        InstalledAppResources::Handle fractional_owner;
+        if (!check(create_resources(two_pixel_bmp(), fractional_owner),
+                   "fractional BMP snapshot should build an installed resource owner")) return 1;
+        jellyframe::ResolvedImageResource fractional_image;
+        if (!check(fractional_owner->image_provider->resolve(
+                       "/apps/demo/images/pixel.bmp", fractional_image),
+                   "fractional BMP should resolve through the installed source")) return 1;
+
+        auto fractional_provider = fractional_owner->image_provider;
+        const auto painter = fractional_provider->painter();
+        jellyframe::ImagePaintFractionalRequest request{};
+        request.rect = {0, 0, 3, 1};
+        request.sampling_rect = request.rect;
+        request.sampling.x = {1, 2};
+        request.sampling.width = {2, 1};
+        request.sampling.height = {1, 1};
+        request.clip = request.rect;
+        request.image_handle = fractional_image.image_handle;
+
+        jellyframe::FrameBuffer full(3, 1, {0, 0, 0, 255});
+        if (!check(painter.paint_fractional_clipped(full, request, painter.context),
+                   "installed source should paint fractional BMP requests")) return 1;
+        if (!check(full.pixel(0, 0).r == 0 && full.pixel(0, 0).g == 0 &&
+                       full.pixel(1, 0).r > 240 && full.pixel(1, 0).g == 0 &&
+                       full.pixel(2, 0).r == 0 && full.pixel(2, 0).g > 240,
+                   "half-pixel sampling should preserve the red/green source phase")) return 1;
+
+        request.rect = {-1, 0, 3, 1};
+        request.sampling_rect = request.rect;
+        request.clip = {0, 0, 2, 1};
+        jellyframe::FrameBuffer cropped(2, 1, {0, 0, 0, 255});
+        if (!check(painter.paint_fractional_clipped(cropped, request, painter.context),
+                   "translated fractional crop should paint")) return 1;
+        if (!check(cropped.pixel(0, 0).r == full.pixel(1, 0).r &&
+                       cropped.pixel(0, 0).g == full.pixel(1, 0).g &&
+                       cropped.pixel(1, 0).r == full.pixel(2, 0).r &&
+                       cropped.pixel(1, 0).g == full.pixel(2, 0).g,
+                   "fractional sampling phase must survive crop translation")) return 1;
+
+        const auto fractional_snapshot = std::weak_ptr<const InstalledResourceSnapshot>(fractional_owner->snapshot);
+        fractional_owner.reset();
+        if (!check(!fractional_snapshot.expired() &&
+                       painter.paint_fractional_clipped(cropped, request, painter.context),
+                   "fractional callback must retain its installed resource snapshot")) return 1;
+        fractional_provider.reset();
+        if (!check(fractional_snapshot.expired(),
+                   "fractional image snapshot should release after its provider drains")) return 1;
+    }
+#endif
+
     jellyframe::ScriptTaskWorkerRuntimeOptions old_worker;
     jellyframe::ScriptTaskFrameRendererOptions old_ui;
     active->bind_worker_resources(old_worker);
@@ -302,6 +371,68 @@ int run_installed_resource_owner_tests() {
                    "stylesheet and original inline background paint retained BMP pixels"))
             return 1;
     }
+
+#if JELLYFRAME_SCRIPT_TASK_FRACTIONAL_IMAGE_SAMPLING_API
+    {
+        InstalledAppResources::Handle fractional_frame_owner;
+        if (!check(create_resources(two_pixel_bmp(), fractional_frame_owner),
+                   "fractional frame fixture should create its own image owner")) return 1;
+        jellyframe::ScriptTaskWorkerRuntimeOptions fractional_worker_options;
+        fractional_frame_owner->bind_worker_resources(fractional_worker_options);
+        fractional_worker_options.viewport = {0, 0, 16, 16};
+        fractional_worker_options.frame_codec = {128, 16 * 1024, 16, 32 * 1024};
+        fractional_worker_options.frame_codec.version = 14;
+        fractional_worker_options.frame_codec.max_groups = 32;
+        fractional_worker_options.script =
+            jellyframe::script_runtime_options_from_host_budgets(fractional_worker_options.budgets);
+
+        jellyframe::ScriptTaskFrameRendererOptions fractional_ui_options;
+        fractional_frame_owner->bind_ui_resources(fractional_ui_options);
+        jellyframe::ScriptTaskSupervisorOptions fractional_supervisor_options;
+        fractional_supervisor_options.frame_mailbox = {4, 4096};
+        fractional_supervisor_options.frame_leases = {4, 32 * 1024, 64 * 1024};
+        jellyframe::ScriptTaskSupervisor fractional_supervisor(fractional_supervisor_options);
+        const auto fractional_session = begin_installed_script_session(
+            fractional_supervisor, 8, fractional_frame_owner);
+        if (!check(fractional_session.valid(), "fractional frame session should start")) return 1;
+
+        std::string prepared;
+        if (!check(prepare_stylesheet_resources(
+                       "body{margin:0;display:block}div{display:block;width:10px;height:10px;"
+                       "background-size:3px 2px;background-repeat:round;"
+                       "background-image:url(../../images/pixel.bmp)}",
+                       "/apps/demo/styles/nested/theme.css", prepared),
+                   "fractional repeated BMP stylesheet should prepare")) return 1;
+        jellyframe::ScriptTaskWorkerRuntime worker(fractional_session, fractional_worker_options);
+        if (!check(worker.initialize(fractional_supervisor, "<body><div></div></body>", prepared) ==
+                       jellyframe::ScriptTaskWorkerRuntimeInitStatus::Accepted,
+                   "worker should produce the ABI12 fractional background frame")) return 1;
+        if (!check(worker.publish_frame(fractional_supervisor).accepted(),
+                   "ABI12 fractional background frame should publish")) return 1;
+        jellyframe::ScriptTaskAcceptedAppFrame accepted;
+        if (!check(jellyframe::take_script_task_app_frame(
+                       fractional_supervisor, fractional_session,
+                       fractional_worker_options.frame_codec, accepted) ==
+                       jellyframe::ScriptTaskAppFrameTakeStatus::Accepted,
+                   "ABI12 fractional background frame should pass v14 admission")) return 1;
+        worker.stop();
+
+        jellyframe::ScriptTaskFrameRenderer renderer({}, fractional_ui_options);
+        jellyframe::ScriptTaskFrameRenderStatus status;
+        const auto pixels = renderer.render(accepted.frame(), {255, 255, 255, 255}, &status);
+        const bool image_pixels_present = std::any_of(
+            pixels.pixels.begin(), pixels.pixels.begin() + std::min<std::size_t>(100, pixels.pixels.size()),
+            [](const jellyframe::Color& pixel) {
+                return (pixel.r > 240 && pixel.g == 0 && pixel.b == 0) ||
+                       (pixel.r == 0 && pixel.g > 240 && pixel.b == 0);
+            });
+        if (!check(status == jellyframe::ScriptTaskFrameRenderStatus::Accepted &&
+                       pixels.width == 16 && pixels.height == 16 && image_pixels_present &&
+                       pixels.pixel(12, 12).r == 255 && pixels.pixel(12, 12).g == 255 &&
+                       pixels.pixel(12, 12).b == 255,
+                   "v14 frame should render tiled fractional BMP pixels only inside its box")) return 1;
+    }
+#endif
 
     {
         auto options = old_worker;

@@ -44,6 +44,10 @@ runtime, with Band Shell disabled. The ELF alone is not hardware acceptance.
 - Installed-frame admission tests select v14 only for canonical Core Text with
   the fractional sampling API and BMP adapter. They retain v10 when that
   capability combination is absent.
+- The ABI12 installed-image source now forwards fractional callbacks to the BMP
+  sampler. Its installed-resource-owner regression paints a two-color BMP at a
+  half-pixel phase, verifies the expected source pixels, and confirms that a
+  translated crop preserves the same phase and snapshot lifetime.
 - The JFDP provider preserves the fractional-sampling family as profile
   metadata for Core ABI12 and later without assigning it a new JFDP/1 feature
   bit. Its release tests cover profile validation and manifest propagation.
