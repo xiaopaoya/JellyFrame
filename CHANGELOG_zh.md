@@ -14,6 +14,10 @@ JellyFrame Engine 的重要变更记录在这里。
 
 ### 变更
 
+- Runtime 现在通过精确 source identity 和 archive checksum 锁定已签名的 Render Core `0.15.0`（ABI `12`）。
+  第一方 app manifest 与作者模板统一指向新 Core 线。已安装 Worker 使用 canonical frame v14 传输
+  fractional image sampling packet 与独立采样锚点，并执行严格 layer budget 准入和图片资源快照保持。
+
 - 冻结了 Render Trace 命令/节点归因的 opt-in owner-token RFC：它禁止将 `Node*` 或地址写入
   DisplayCommand/trace，要求实际 raster 计时、有界聚合、像素等效和 profiling 开销披露；
   Core 已提供默认关闭的 frame-local token stamping 与 value-only raster command observer，当前尚未启用

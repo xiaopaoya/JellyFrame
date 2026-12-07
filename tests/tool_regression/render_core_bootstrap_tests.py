@@ -14,7 +14,7 @@ SPEC = importlib.util.spec_from_file_location("render_core_bootstrap", SCRIPT)
 BOOTSTRAP = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(BOOTSTRAP)
 ROOT_NAME = "jellyframe-render-core-0.10.0"
-LOCKED_ARCHIVE_SHA256 = "dd186659b5aedc184291cb82a5dfb7da87d21b8a64d573103622298838aa3d4b"
+LOCKED_ARCHIVE_SHA256 = "5004bb60061f31c7addd3b15aa95c4fb46f0137832a875a8ecdd8d8fba9c201c"
 
 
 class RenderCoreBootstrapTests(unittest.TestCase):
@@ -54,9 +54,9 @@ class RenderCoreBootstrapTests(unittest.TestCase):
 
     def test_lock_values_match_current_runtime_pin(self):
         lock = BOOTSTRAP.read_lock(SCRIPT.parents[1] / "cmake/jellyframe_dependency_lock.cmake")
-        self.assertEqual(lock["version"], "0.14.0")
-        self.assertEqual(lock["abi"], "11")
-        self.assertEqual(lock["source_hash"], "398f427102fdc9c4694025a65c07ee5430a083e72fb563449c10571e9046f480")
+        self.assertEqual(lock["version"], "0.15.0")
+        self.assertEqual(lock["abi"], "12")
+        self.assertEqual(lock["source_hash"], "d2ed5ae353050f968dfddb0b8d579a6dceeea9e72177799e9827a3a140500ba8")
 
         workflow = (SCRIPT.parents[1] / ".github/workflows/ci.yml").read_text(encoding="utf-8")
         self.assertRegex(workflow, rf'RELEASED_RENDER_CORE_VERSION: "{lock["version"]}"')

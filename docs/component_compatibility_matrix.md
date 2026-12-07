@@ -1,6 +1,6 @@
 # Component Compatibility Matrix
 
-> Last updated: 2026-11-25; Applies to: 0.6.0-dev.
+> Last updated: 2026-12-07; Applies to: 0.6.0-dev.
 
 This matrix records compatibility evidence across the three planned product
 boundaries. It is intentionally narrower than the HTML/CSS capability tables:
@@ -25,6 +25,7 @@ build artifact may consume which other artifact.
 | JellyFrame App Runtime | installed Render Core package | `0.12.1` / ABI `11` | `verified (host)` | Earlier production lock. |
 | JellyFrame App Runtime | installed Render Core package | `0.13.0` / ABI `11` | `verified (host)` | Previous production lock, adopted in [PR #159](https://github.com/xiaopaoya/JellyFrame/pull/159). Runtime package consumption passed 41/41 tests for full, cropped and disabled-feature packages; post-merge CI passed 26/26 jobs. |
 | JellyFrame App Runtime | installed Render Core package | `0.14.0` / ABI `11` | `verified (host)` | Full, cropped and off pass 41 installed tests each. The signed scalar route passes 9 tests each. The signed shaped route passes 22 each on full and cropped. |
+| JellyFrame App Runtime | installed Render Core package | `0.15.0` / ABI `12` | `candidate` | Signed release and exact identities are verified. Local package consumers pass 5/5 in full, cropped and off profiles; canonical v14 Worker tests pass 1/1. GitHub Runtime CI is pending. |
 | JellyFrame App Runtime | installed Render Core package | wrong version, ABI or source identity | `rejected` | Configure-time exact version, engine-ABI and source-hash checks. No fallback to source Core is allowed in package mode. |
 | App package preflight | generated Render Core capability profile | schema `1` / selected Core engine ABI | `verified` | `package_app.py` validates profile schema, known feature IDs and dependency closure before resources are read; missing required families reject the package. |
 | JellyFrame Script bridge | in-tree Render Core | `0.6.0-dev` source line | `verified separately` | One script backend is selected at build time; the current implementation is JerryScript and remains an optional App Runtime dependency. This does not prove a package-mode scripting build. |
@@ -38,16 +39,16 @@ The Runtime package consumer reads these values from
 `cmake/jellyframe_dependency_lock.cmake`:
 
 ```text
-JELLYFRAME_RENDER_CORE_LOCKED_VERSION = 0.14.0
-JELLYFRAME_RENDER_CORE_LOCKED_ENGINE_ABI = 11
-JELLYFRAME_RENDER_CORE_LOCKED_SOURCE_HASH = 398f427102fdc9c4694025a65c07ee5430a083e72fb563449c10571e9046f480
+JELLYFRAME_RENDER_CORE_LOCKED_VERSION = 0.15.0
+JELLYFRAME_RENDER_CORE_LOCKED_ENGINE_ABI = 12
+JELLYFRAME_RENDER_CORE_LOCKED_SOURCE_HASH = d2ed5ae353050f968dfddb0b8d579a6dceeea9e72177799e9827a3a140500ba8
 ```
 
 The lock is consumer policy. Core can publish independently; Runtime adopts a
 release through a reviewed lock update, installed-package builds and capability
 profile review. The signed
-[`v0.14.0` release](https://github.com/xiaopaoya/JellyFrame-Render-Core/releases/tag/v0.14.0)
-has archive SHA-256 `dd186659b5aedc184291cb82a5dfb7da87d21b8a64d573103622298838aa3d4b`.
+[`v0.15.0` release](https://github.com/xiaopaoya/JellyFrame-Render-Core/releases/tag/v0.15.0)
+has archive SHA-256 `5004bb60061f31c7addd3b15aa95c4fb46f0137832a875a8ecdd8d8fba9c201c`.
 The archive checksum is recorded separately from the source manifest; an
 installed CMake package exposes the source identity only.
 
