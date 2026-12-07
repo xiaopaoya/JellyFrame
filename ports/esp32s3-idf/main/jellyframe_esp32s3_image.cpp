@@ -388,6 +388,19 @@ jellyframe::ImageIntrinsicSize BmpImageAdapter::natural_size(const jellyframe::N
 
 bool BmpImageAdapter::paint(jellyframe::FrameBuffer& target,
                             const jellyframe::RuntimeImagePaintRequest& request) {
+#if JELLYFRAME_SCRIPT_TASK_FRACTIONAL_IMAGE_SAMPLING_API
+#if JELLYFRAME_SCRIPT_TASK_CANONICAL_TEXT_API
+    const jellyframe::Rect rect = request.destination;
+    const jellyframe::FractionalSampling sampling{
+        {0, 1}, {0, 1}, {rect.width, 1}, {rect.height, 1}};
+    return paint_sampled(target, rect, rect, sampling, rect, request.image_handle,
+                         request.object_fit, request.object_position, request.image_rendering);
+#else
+    return paint_sampled(target, request.rect, request.sampling_rect, request.sampling,
+                         request.clip, request.image_handle, request.object_fit,
+                         request.object_position, request.image_rendering);
+#endif
+#else
     ++stats_.paint_calls;
 #if JELLYFRAME_SCRIPT_TASK_CANONICAL_TEXT_API
     const jellyframe::Rect rect = request.destination;
@@ -457,7 +470,100 @@ bool BmpImageAdapter::paint(jellyframe::FrameBuffer& target,
         }
     }
     return true;
+#endif
 }
+
+#if JELLYFRAME_SCRIPT_TASK_FRACTIONAL_IMAGE_SAMPLING_API
+bool BmpImageAdapter::paint_fractional(
+    jellyframe::FrameBuffer& target,
+    const jellyframe::ImagePaintFractionalRequest& request) {
+    return paint_sampled(target, request.rect, request.sampling_rect, request.sampling,
+                         request.clip, request.image_handle, request.object_fit,
+                         request.object_position, request.image_rendering);
+}
+
+bool BmpImageAdapter::paint_sampled(
+    jellyframe::FrameBuffer& target,
+    const jellyframe::Rect& rect,
+    const jellyframe::Rect& sampling_rect,
+    const jellyframe::FractionalSampling& sampling,
+    const jellyframe::Rect& clip,
+    std::uint32_t image_handle,
+    jellyframe::ObjectFit object_fit,
+    jellyframe::ObjectPosition object_position,
+    jellyframe::ImageRendering image_rendering) {
+    ++stats_.paint_calls;
+    (void)image_rendering;
+    const auto fraction = [](const jellyframe::SamplingFraction& value) {
+        return static_cast<double>(value.numerator) / static_cast<double>(value.denominator);
+    };
+    if (sampling.x.denominator <= 0 || sampling.y.denominator <= 0 ||
+        sampling.width.denominator <= 0 || sampling.height.denominator <= 0 ||
+        sampling.width.numerator <= 0 || sampling.height.numerator <= 0 ||
+        rect.width <= 0 || rect.height <= 0) {
+        ++stats_.paint_failures;
+        return false;
+    }
+    const double origin_x = sampling_rect.x + fraction(sampling.x);
+    const double origin_y = sampling_rect.y + fraction(sampling.y);
+    const double width = fraction(sampling.width);
+    const double height = fraction(sampling.height);
+    if (!(width > 0.0) || !(height > 0.0)) {
+        ++stats_.paint_failures;
+        return false;
+    }
+    const Entry* entry = find(image_handle);
+    if (entry == nullptr || entry->status != CacheStatus::Ready) {
+        ++stats_.paint_failures;
+        return false;
+    }
+    if (clip.width <= 0 || clip.height <= 0) return true;
+    const double source_w = static_cast<double>(entry->width);
+    const double source_h = static_cast<double>(entry->height);
+    double draw_w = width;
+    double draw_h = height;
+    if (object_fit == jellyframe::ObjectFit::None) {
+        draw_w = source_w;
+        draw_h = source_h;
+    } else if (object_fit == jellyframe::ObjectFit::Contain ||
+               object_fit == jellyframe::ObjectFit::Cover ||
+               object_fit == jellyframe::ObjectFit::ScaleDown) {
+        const double contain_scale = std::min(width / source_w, height / source_h);
+        const double cover_scale = std::max(width / source_w, height / source_h);
+        double scale = object_fit == jellyframe::ObjectFit::Cover ? cover_scale : contain_scale;
+        if (object_fit == jellyframe::ObjectFit::ScaleDown) {
+            scale = std::min(1.0, contain_scale);
+        }
+        draw_w = std::max(1.0, std::round(source_w * scale));
+        draw_h = std::max(1.0, std::round(source_h * scale));
+    }
+    const int position_x = std::clamp(object_position.x_percent, 0, 100);
+    const int position_y = std::clamp(object_position.y_percent, 0, 100);
+    const double offset_x = (width - draw_w) * position_x / 100.0;
+    const double offset_y = (height - draw_h) * position_y / 100.0;
+    const int left = std::max({rect.x, clip.x, 0});
+    const int top = std::max({rect.y, clip.y, 0});
+    const int right = static_cast<int>(std::min({static_cast<std::int64_t>(rect.x) + rect.width,
+        static_cast<std::int64_t>(clip.x) + clip.width, static_cast<std::int64_t>(target.width)}));
+    const int bottom = static_cast<int>(std::min({static_cast<std::int64_t>(rect.y) + rect.height,
+        static_cast<std::int64_t>(clip.y) + clip.height, static_cast<std::int64_t>(target.height)}));
+    for (int ty = top; ty < bottom; ++ty) {
+        const double source_y = (ty - origin_y - offset_y) * source_h / draw_h;
+        if (source_y < 0.0 || source_y >= source_h) continue;
+        const int sy = std::clamp(static_cast<int>(source_y), 0, entry->height - 1);
+        for (int tx = left; tx < right; ++tx) {
+            const double source_x = (tx - origin_x - offset_x) * source_w / draw_w;
+            if (source_x < 0.0 || source_x >= source_w) continue;
+            const int sx = std::clamp(static_cast<int>(source_x), 0, entry->width - 1);
+            const std::size_t index = static_cast<std::size_t>(sy) * entry->width + sx;
+            if (target.contains(tx, ty)) {
+                blend_pixel(target.pixel(tx, ty), unpack_rgb565(entry->pixels[index], entry->alpha[index]));
+            }
+        }
+    }
+    return true;
+}
+#endif
 
 namespace {
 bool resolve_callback(const jellyframe::Node& node,
@@ -494,6 +600,13 @@ bool paint_callback(jellyframe::FrameBuffer& target,
     auto* adapter = static_cast<BmpImageAdapter*>(context);
     return adapter != nullptr && adapter->paint(target, request);
 }
+#if JELLYFRAME_SCRIPT_TASK_FRACTIONAL_IMAGE_SAMPLING_API
+bool paint_fractional_callback(jellyframe::FrameBuffer& target,
+    const jellyframe::ImagePaintFractionalRequest& request, void* context) {
+    auto* adapter = static_cast<BmpImageAdapter*>(context);
+    return adapter != nullptr && adapter->paint_fractional(target, request);
+}
+#endif
 #else
 bool paint_fractional_callback(jellyframe::FrameBuffer& target,
     const jellyframe::RuntimeImagePaintRequest& request, void* context) {
@@ -535,7 +648,11 @@ jellyframe::NaturalImageSizeProvider make_bmp_natural_image_size_provider(BmpIma
 
 jellyframe::ImagePainter make_bmp_image_painter(BmpImageAdapter& adapter) {
     jellyframe::ImagePainter painter{paint_callback, &adapter};
-#if !JELLYFRAME_SCRIPT_TASK_CANONICAL_TEXT_API
+#if JELLYFRAME_SCRIPT_TASK_CANONICAL_TEXT_API
+#if JELLYFRAME_SCRIPT_TASK_FRACTIONAL_IMAGE_SAMPLING_API
+    painter.paint_fractional_clipped = paint_fractional_callback;
+#endif
+#else
     painter.writes_only_within_rect = true;
     painter.paint_clipped = paint_clipped_callback;
     painter.supports_tiled_replay = true;

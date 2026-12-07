@@ -131,6 +131,19 @@ public:
         return known && adapter_.paint(target, request);
     }
 
+#if JELLYFRAME_SCRIPT_TASK_FRACTIONAL_IMAGE_SAMPLING_API
+    bool paint_fractional(
+        jellyframe::FrameBuffer& target,
+        const jellyframe::ImagePaintFractionalRequest& request) const override {
+        std::lock_guard<std::mutex> lock(mutex_);
+        bool known = false;
+        for (std::size_t i = 0; i < handle_count_; ++i) {
+            known = known || images_[i].image_handle == request.image_handle;
+        }
+        return known && adapter_.paint_fractional(target, request);
+    }
+#endif
+
 private:
     std::shared_ptr<const InstalledResourceSnapshot> snapshot_;
     std::string base_url_;
