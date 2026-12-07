@@ -24,7 +24,7 @@ namespace {
 
 bool uses_owned_frame_resources(std::uint8_t version) {
     return version == 9 || version == 10 || version == kRuntimeShapedFrameVersion ||
-           version == kRuntimeScalarFrameVersion;
+           version == kRuntimeScalarFrameVersion || version == kRuntimeFractionalImageFrameVersion;
 }
 
 template<class T, class = void>
@@ -1160,7 +1160,8 @@ bool ScriptTaskWorkerRuntime::State::rebuild_pipeline() {
 #endif
     {
 #if defined(JELLYFRAME_RENDER_CORE_STRICT_LAYER_BUILD_API_VERSION) && JELLYFRAME_RENDER_CORE_STRICT_LAYER_BUILD_API_VERSION >= 1
-        if (options_.frame_codec.version == 10) {
+        if (options_.frame_codec.version == 10 ||
+            options_.frame_codec.version >= kRuntimeScalarFrameVersion) {
             const auto status = layer_builder.build_strict(*layout_tree, layer_tree);
             if (status == LayerTreeBuildStatus::LayerLimit || status == LayerTreeBuildStatus::CommandLimit) {
                 if (telemetry_.published_frame_seq == 0 || telemetry_.ui_accepted_frame_seq == 0)

@@ -1815,15 +1815,24 @@ void worker_canonical_uses_catalog_for_layout_and_publishes_group_frame(std::uin
 }
 
 #if defined(JELLYFRAME_RENDER_CORE_STRICT_LAYER_BUILD_API_VERSION) && JELLYFRAME_RENDER_CORE_STRICT_LAYER_BUILD_API_VERSION >= 1
-void worker_v10_recovers_after_layer_budget_refusal() {
+void worker_scalar_frame_recovers_after_layer_budget_refusal(std::uint8_t version) {
     ScriptTaskSupervisor supervisor = make_frame_backpressure_supervisor();
     const runtime_test_fonts::Fonts fonts;
-    const ScriptAppSession session = supervisor.begin(26, fonts.catalog);
+    RuntimeImageProvider::Handle images;
+    check(RuntimeImageProvider::create(std::make_shared<const WorkerImages>(), images) ==
+              RuntimeImageProviderStatus::Ready,
+          "scalar frame image provider is ready");
+    const ScriptAppSession session = supervisor.begin(26, fonts.catalog, images);
     auto options = runtime_options_v3();
-    options.frame_codec.version = 10;
-    options.frame_codec.max_groups = 2;
-    options.frame_codec.max_group_depth = 4;
+    options.frame_codec.version = version;
+    if (version == 10) {
+        options.frame_codec.max_groups = 2;
+        options.frame_codec.max_group_depth = 4;
+    } else {
+        options.frame_codec.max_groups = 8;
+    }
     options.text_catalog = fonts.catalog;
+    options.image_provider = images;
     options.budgets.max_layers = 2;
     constexpr auto html = "<body><div id='target' class='panel'></div></body>";
     constexpr auto css = "body { margin: 0; } .panel { display: block; width: 100px; height: 30px; "
@@ -1831,19 +1840,21 @@ void worker_v10_recovers_after_layer_budget_refusal() {
     constexpr auto storm = "<body><div class='panel'></div><div class='panel'></div></body>";
     {
         ScriptTaskWorkerRuntime first_frame(session, options);
-        check(first_frame.initialize(supervisor, storm, css) ==
-                  ScriptTaskWorkerRuntimeInitStatus::BudgetRejected &&
+        const auto first_status = first_frame.initialize(supervisor, storm, css);
+        const auto version_text = std::to_string(version);
+        check(first_status == ScriptTaskWorkerRuntimeInitStatus::BudgetRejected &&
               first_frame.fatal_record().reason == ScriptTaskWorkerRuntimeFatalReason::BudgetExceeded,
-              "v10 first layout over the layer limit is terminal");
+              ("scalar v" + version_text + " first layout over the layer limit is terminal").c_str());
         check(!first_frame.publish_frame(supervisor).accepted(), "over-budget first layout publishes no frame");
         ScriptTaskPacket fatal;
         check(supervisor.take_fatal(fatal), "first-frame refusal publishes a fatal record");
     }
     ScriptTaskWorkerRuntime runtime(session, options);
     check(runtime.initialize(supervisor, html, css) == ScriptTaskWorkerRuntimeInitStatus::Accepted,
-          "v10 layer limit fixture initializes");
+          "scalar frame layer limit fixture initializes");
     const auto initial = runtime.publish_frame(supervisor);
-    check(initial.accepted(), "v10 publishes the frame on the exact layer boundary");
+    check(initial.accepted(), ("scalar v" + std::to_string(version) +
+                               " publishes on the exact layer boundary").c_str());
     ScriptTaskAcceptedAppFrame original;
     check(take_script_task_app_frame(supervisor, session, options.frame_codec, original) ==
               ScriptTaskAppFrameTakeStatus::Accepted && original.sequence() == initial.lease.frame_sequence,
@@ -1920,11 +1931,21 @@ void worker_v10_recovers_after_layer_budget_refusal() {
           "a fresh gesture targets the rebuilt tree");
     ScriptTaskFrameRendererOptions render_options;
     render_options.text_catalog = original.text_catalog();
+    render_options.image_provider = images;
     ScriptTaskFrameRenderer renderer(render_options);
     ScriptTaskFrameRenderStatus status;
     renderer.render(original.frame(), {255, 255, 255, 255}, &status);
     check(status == ScriptTaskFrameRenderStatus::Accepted,
           "an old UI-held frame remains replayable after Worker tree destruction");
+    std::cout << "worker v" << int(version)
+              << ": strict layer-budget refusal and recovery passed\n";
+}
+
+void worker_scalar_frames_recover_after_layer_budget_refusal() {
+    if (script_task_app_frame_codec_supports_version(10))
+        worker_scalar_frame_recovers_after_layer_budget_refusal(10);
+    if (script_task_app_frame_codec_supports_version(kRuntimeFractionalImageFrameVersion))
+        worker_scalar_frame_recovers_after_layer_budget_refusal(kRuntimeFractionalImageFrameVersion);
 }
 #endif
 
@@ -2472,8 +2493,7 @@ int script_task_worker_runtime_tests_main() {
         if (script_task_app_frame_codec_supports_version(10))
             worker_v10_mutation_publishes_changed_packed_axes<DisplayCommand>();
 #if defined(JELLYFRAME_RENDER_CORE_STRICT_LAYER_BUILD_API_VERSION) && JELLYFRAME_RENDER_CORE_STRICT_LAYER_BUILD_API_VERSION >= 1
-        if (script_task_app_frame_codec_supports_version(10))
-            worker_v10_recovers_after_layer_budget_refusal();
+        worker_scalar_frames_recover_after_layer_budget_refusal();
 #endif
 #endif
         worker_fatal_publishes_once_as_a_supervisor_value();
