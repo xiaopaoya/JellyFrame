@@ -89,6 +89,13 @@ int main() {
     InstalledAppResources::Handle resources;
     assert(create_installed_app_resources(std::move(snapshot), {}, "/index.html", &system, 1,
         bytes, clock_us, resources));
+#if JELLYFRAME_SCRIPT_TASK_FRACTIONAL_IMAGE_SAMPLING_API && \
+    defined(CONFIG_JELLYFRAME_ESP32S3_ENABLE_BMP_IMAGE_ADAPTER) && \
+    CONFIG_JELLYFRAME_ESP32S3_ENABLE_BMP_IMAGE_ADAPTER
+    AppInstalledTextPipeline fractional_pipeline;
+    fractional_pipeline.status = AppInstalledTextPipelineStatus::Scalar;
+    assert(installed_text_pipeline_frame_version(fractional_pipeline) == kRuntimeFractionalImageFrameVersion);
+#endif
 #if JELLYFRAME_RUNTIME_SHAPED_TEXT_API && JELLYFRAME_RUNTIME_SHAPED_LAYOUT_API && defined(JELLYFRAME_SHAPED_TEST_FIXTURES_ROOT)
     installed_shaped_owner_reaches_worker_and_ui(resources);
 #endif

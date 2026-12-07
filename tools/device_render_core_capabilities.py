@@ -17,7 +17,11 @@ FEATURE_FAMILIES = {
     1 << 12: "css.tables",
     1 << 13: "css.positioned-sizing",
 }
-KNOWN_FEATURE_FAMILIES = frozenset(FEATURE_FAMILIES.values())
+# Profile metadata may describe Core capabilities that do not have a dedicated
+# JFDP/1 feature bit yet. Keep those names separate from the wire-bit table.
+PROFILE_ONLY_FEATURE_FAMILIES = frozenset(("paint.fractional-image-sampling",))
+KNOWN_FEATURE_FAMILIES = frozenset(FEATURE_FAMILIES.values()) | PROFILE_ONLY_FEATURE_FAMILIES
+MINIMUM_ABI_BY_PROFILE_ONLY_FEATURE = {"paint.fractional-image-sampling": 12}
 SHAPED_PIPELINES = frozenset(("jfsp1-block-v11", "jfsp2-block-v12"))
 
 
@@ -38,6 +42,9 @@ def supported_text_pipelines(core_abi, feature_families):
     if (len(families) != len(feature_families) or families - KNOWN_FEATURE_FAMILIES or
             not {"core.document", "core.paint"}.issubset(families)):
         raise ValueError("invalid Render Core feature families")
+    for family, minimum_abi in MINIMUM_ABI_BY_PROFILE_ONLY_FEATURE.items():
+        if family in families and core_abi < minimum_abi:
+            raise ValueError(f"{family} requires Core ABI {minimum_abi} or later")
     contextual = "text.contextual-jfsp2" in families
     layout = "text.contextual-layout" in families
     shaping = "text.shaping" in families
