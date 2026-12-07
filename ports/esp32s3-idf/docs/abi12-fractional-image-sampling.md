@@ -65,10 +65,16 @@ runtime, with Band Shell disabled. The ELF alone is not hardware acceptance.
 - Windows source-override build and focused installed-frame admission tests
   passed with Core 0.15.0 / ABI12. The installed Core Text tests passed with
   BMP enabled and disabled. Runtime app and script-worker test suites passed.
-- A clean ESP-IDF 5.3.1 default-layout build was used for an initial ABI12
-  compile check. WS147's previously qualified 5 MiB storage layout is now an
-  explicit profile in this port. The signed-app device candidate must use that
-  5 MiB profile so its manifest and partition capacity match the board.
+- The clean ESP-IDF checkout built Runtime commit
+  `d44070592116bf5711ba93a4267fdfc84dcd6ec1` with the 5 MiB WS147 profile,
+  Core 0.15.0 / ABI12, and fractional image sampling. App BIN SHA-256 is
+  `0d07caafa0128fbfb906a525b12fa29159c2fff84d8f21aa01ec18e92b305436`; the
+  full factory image SHA-256 is
+  `38892f72a1703df3618577f1ed9ba051273f6228bc5f7c6586cc15efe9ea8fc5`. The
+  signed bundle limit is 1704 KiB, matching the 1,744,896-byte slot. Provider
+  packaging validates the partition table, exact factory/app identity, clean
+  IDF provenance, and nonempty device trust receipt. Hardware installation and
+  visual acceptance remain pending.
 
 Device acceptance still needs a signed app bundle with a deliberately
 fractional repeated BMP background. Install it through the WS147 lifecycle
