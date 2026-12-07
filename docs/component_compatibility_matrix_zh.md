@@ -1,6 +1,6 @@
 # 组件兼容性矩阵
 
-> 最后更新：2026-11-20；适用版本：0.6.0-dev。
+> 最后更新：2026-12-07；适用版本：0.6.0-dev。
 
 这份矩阵记录三个计划中的产品边界之间的兼容性证据。它不同于 HTML/CSS
 能力全表：能力全表描述 app 可见行为，本文件描述哪个构建产物可以消费哪个
@@ -24,7 +24,7 @@
 | JellyFrame App Runtime | 已安装 Render Core package | `0.12.1` / ABI `11` | `verified (host)` | 历史生产锁。 |
 | JellyFrame App Runtime | 已安装 Render Core package | `0.13.0` / ABI `11` | `verified (host)` | 上一版生产锁，由 [PR #159](https://github.com/xiaopaoya/JellyFrame/pull/159) 接纳。full、cropped 和关闭可选特性的已安装包各通过 41/41 项消费者测试；合并后 CI 通过 26/26 项。 |
 | JellyFrame App Runtime | 已安装 Render Core package | `0.14.0` / ABI `11` | `verified (host)` | full、cropped 和 off 各通过 41 项安装包测试。签名 scalar 各通过 9 项，full 和 cropped 的签名 shaped 各通过 22 项。 |
-| JellyFrame App Runtime | 已安装 Render Core package | `0.15.0` / ABI `12` | `candidate` | 签名发布和精确 identity 已验证；本机 full、cropped、off package 消费者各通过 5/5，canonical v14 Worker 通过 1/1。GitHub Runtime CI 仍待完成。 |
+| JellyFrame App Runtime | 已安装 Render Core package | `0.15.0` / ABI `12` | `verified` | 已由 [PR #166](https://github.com/xiaopaoya/JellyFrame/pull/166) 纳入主线，合并提交为 `f759996c`。本机 full/cropped/off package 消费者各通过 5/5，canonical v14 Worker 通过 1/1。PR head 的 26 项 GitHub CI job 全部通过，包含 Windows build/smoke 与 scripting bridge。 |
 | JellyFrame App Runtime | 已安装 Render Core package | 错误版本、ABI 或 source identity | `rejected` | 配置阶段执行精确版本、engine ABI 和 source hash 检查；package 模式不允许偷偷回退到源码 Core。 |
 | App package 预检 | 生成的 Render Core capability profile | schema `1` / 所选 Core engine ABI | `verified` | `package_app.py` 会在读取资源前校验 profile schema、已知 feature ID 和依赖闭包；缺失必需能力族会拒绝 package。 |
 | JellyFrame Script bridge | 源码内 Render Core | `0.6.0-dev` 源码线 | `独立验证` | 构建期选择一个脚本后端；当前实现为 JerryScript，仍是可选的 App Runtime 依赖；这不等于 package-mode scripting 已验证。 |
