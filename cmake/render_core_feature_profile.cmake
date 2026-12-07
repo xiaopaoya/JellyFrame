@@ -11,7 +11,8 @@ include("${JELLYFRAME_RENDER_CORE_SOURCE_ROOT}/cmake/render_core_feature_registr
 # The authoring tools also know about external Core families. The legacy
 # in-tree sources do not implement them, even when passed their cache flags.
 foreach(_external_only_feature IN ITEMS css.length-math css.counters css.borders
-        css.tables css.positioned-sizing text.contextual-jfsp2 text.contextual-layout)
+        css.tables css.positioned-sizing text.contextual-jfsp2 text.contextual-layout
+        paint.fractional-image-sampling)
     list(REMOVE_ITEM JELLYFRAME_RENDER_CORE_FEATURE_IDS "${_external_only_feature}")
 endforeach()
 unset(_external_only_feature)

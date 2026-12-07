@@ -27,18 +27,21 @@ int main() {
     const Color background{255, 255, 255, 255};
 #if JELLYFRAME_TEST_FRACTIONAL_PAINT
     DisplayCommand command;
-    command.type = DisplayCommandType::Image;
-    command.image_handle = 7;
+    command.set_type(DisplayCommandType::Image);
+    command.image_paint().image_handle = 7;
     command.rect = command.sampling_rect = {0, 0, 8, 8};
     assert(encode_fractional_sampling({{0, 1}, {0, 1}, {8, 1}, {8, 1}}, command.text));
     root.display_list.push_back(command);
-    SoftwareCompositor missing;
-    bool refused = false;
-    try { auto frame = native::paint_frame(missing, root, 8, 8, background, 64); (void)frame; }
-    catch (const std::runtime_error& error) {
-        refused = std::string(error.what()).find("Core paint refused") != std::string::npos;
-    }
-    assert(refused); // Nonempty background-only output is not an accepted frame.
+    bool callback_refused = false;
+    ImagePainter refusing_painter;
+    refusing_painter.paint_fractional_clipped = [](FrameBuffer&, const ImagePaintFractionalRequest&, void* context) {
+        *static_cast<bool*>(context) = true;
+        return false;
+    };
+    refusing_painter.context = &callback_refused;
+    SoftwareCompositor refusing(refusing_painter);
+    const auto refused_frame = native::paint_frame(refusing, root, 8, 8, background, 64);
+    assert(callback_refused && refused_frame.pixel(4, 4).r == background.r);
     ImagePainter painter;
     painter.paint_fractional_clipped = [](FrameBuffer& target, const ImagePaintFractionalRequest& request, void*) {
         if (request.image_handle != 7) return false;
@@ -47,7 +50,7 @@ int main() {
                 target.pixel(x, y) = {21, 43, 65, 255};
         return true;
     };
-    SoftwareCompositor ready({}, painter);
+    SoftwareCompositor ready(painter);
     const auto frame = native::paint_frame(ready, root, 8, 8, background, 64);
     assert(frame.pixel(4, 4).r == 21);
 #else

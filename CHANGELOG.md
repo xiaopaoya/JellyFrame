@@ -17,6 +17,13 @@ The project uses lightweight semantic versioning. See `docs/versioning.md`.
 
 ### Changed
 
+- Runtime now pins the signed Render Core `0.15.0` package (ABI `12`) by exact
+  source identity and archive checksum. First-party app manifests and authoring
+  templates target the adopted Core line. The installed Worker uses canonical
+  frame v14 for fractional image sampling with owned packet and sampling-anchor
+  transport, strict layer-budget admission, and immutable image-resource
+  snapshots.
+
 - The opt-in owner-token contract for Render Trace command/node attribution is
   now frozen. It prohibits pointers and addresses in DisplayCommand/trace data,
   requires actual raster timing, bounded aggregation, pixel equivalence and

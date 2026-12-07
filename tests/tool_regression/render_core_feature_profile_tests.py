@@ -13,7 +13,7 @@ from pathlib import Path
 
 
 BASE_FEATURES = ("core.document", "core.paint")
-LOCKED_SOURCE_HASH = "398f427102fdc9c4694025a65c07ee5430a083e72fb563449c10571e9046f480"
+LOCKED_SOURCE_HASH = "d2ed5ae353050f968dfddb0b8d579a6dceeea9e72177799e9827a3a140500ba8"
 TEST_ARGS: argparse.Namespace | None = None
 
 PROFILE_CASES = (
@@ -123,14 +123,18 @@ class RenderCoreFeatureProfileTests(unittest.TestCase):
                     self.assertEqual(profile["packageVersion"], "0.8.0")
                     self.assertEqual(profile["profileId"], profile_id)
                     self.assertEqual(profile["features"], expected_features)
+                    self.assertNotIn(
+                        "paint.fractional-image-sampling", profile["features"],
+                        "the bundled in-tree Core does not provide ABI12 fractional sampling",
+                    )
                     self.assertEqual(provenance["schemaVersion"], 1)
                     self.assertEqual(provenance["consumer"], "jellyframe-runtime")
                     self.assertEqual(provenance["provider"], "in-tree")
                     self.assertEqual(provenance["packageVersion"], "0.8.0")
                     self.assertEqual(provenance["engineAbi"], 3)
                     self.assertEqual(provenance["profileFile"], "jellyframe_render_core_profile.json")
-                    self.assertEqual(provenance["lockedVersion"], "0.14.0")
-                    self.assertEqual(provenance["lockedEngineAbi"], 11)
+                    self.assertEqual(provenance["lockedVersion"], "0.15.0")
+                    self.assertEqual(provenance["lockedEngineAbi"], 12)
                     self.assertEqual(provenance["lockedSourceHash"], LOCKED_SOURCE_HASH)
                     self.assertFalse(provenance["lockEnforced"])
                     self.assertEqual(provenance["sourceManifestFile"],
