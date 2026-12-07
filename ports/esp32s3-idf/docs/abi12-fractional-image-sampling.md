@@ -36,7 +36,7 @@ idf.py -C "$runtime\ports\esp32s3-idf" -B $buildDir `
   -D "JELLYFRAME_BUILD_SCRIPTING=ON" `
   -D "JELLYFRAME_BUILD_SCRIPT_TASK_RUNTIME=ON" `
   -D "JELLYFRAME_ENABLE_R3_SCRIPT_EVENTS=ON" `
-  -D "JELLYFRAME_ESP32S3_IMAGE_VERSION=0.6.2-abi12-fractional-painter1" build
+  -D "JELLYFRAME_ESP32S3_IMAGE_VERSION=0.6.2-abi12-fractional-painter5m1" build
 idf.py -C "$runtime\ports\esp32s3-idf" -B $buildDir merge-bin `
   -o "$buildDir\factory-16mb.bin" --fill-flash-size 16MB
 ```
@@ -76,8 +76,30 @@ runtime, with Band Shell disabled. The ELF alone is not hardware acceptance.
   IDF provenance, and nonempty device trust receipt. Hardware installation and
   visual acceptance remain pending.
 
-Device acceptance still needs a signed app bundle with a deliberately
-fractional repeated BMP background. Install it through the WS147 lifecycle
-endpoint, verify the manifest reports Core 0.15.0 / ABI12 and the worker frame
-selects v14, then check the rendered tile phase, crop behavior, and navigation
-on the board. Record the exact firmware and app identities with the result.
+The prepared local artifacts are under
+`E:\Experiments\ws147-abi12-fractional-painter-5m-clean-idf-20261208` and
+`E:\Experiments\ws147-abi12-fractional-painter-5m-provider-release-20261208`.
+The signed acceptance app is
+`E:\Experiments\ws147-fractional-sampling-app-20261207.jfsg` (28,820 bytes,
+SHA-256 `b9ca273ad3c419a39f9808e0d6f747fa7d7aeeef106f73af69f3bff1dd69d1ec`).
+Its report identifies app `org.jellyframe.acceptance.fractional`, the 172×320
+target, Core 0.15.0 / ABI12, and the fractional sampling feature. The provider
+configuration in the release package targets COM19. To install after verifying
+the device identity against this image manifest, run the bundled provider from
+its `provider` directory:
+
+```powershell
+python jellyframe_device.py --output json --request-id fractional-acceptance-1 `
+  --selector ws147-fractional-acceptance install `
+  --bundle E:\Experiments\ws147-fractional-sampling-app-20261207.jfsg
+```
+
+The 5 MiB partition profile changes storage boundaries. If the connected board
+does not already run the exact manifest image, use its full factory image and
+the approved storage reset procedure before installing the app. Do not infer
+physical acceptance from package verification or a successful lifecycle launch.
+
+Device acceptance remains pending. Install the prepared signed app through the
+WS147 lifecycle endpoint, verify Core 0.15.0 / ABI12 and v14 frame selection,
+then check the rendered tile phase, crop behavior, and navigation on the board.
+Record the exact firmware and app identities with the result.
