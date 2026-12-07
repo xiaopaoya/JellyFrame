@@ -13,11 +13,12 @@ Use the signed Core 0.15.0 source archive whose SHA-256 is
 `5004bb60061f31c7addd3b15aa95c4fb46f0137832a875a8ecdd8d8fba9c201c`. Extract
 it outside the Runtime checkout. Use the clean, fully initialized ESP-IDF 5.3.1
 checkout at official commit `c8fc5f643b7a7b0d3b182d3df610844e3dc9bd74`. Put
-`sdkconfig.ws147_core_text.defaults` before
-`sdkconfig.ws147_installed_worker_acceptance.defaults` so Core Text/BMP are
-enabled and the native Band Shell is disabled for the installed-worker
-lifecycle endpoint. Set `$trustManifest` to the reviewed public JFSG trust
-manifest containing the device's accepted key ID.
+`sdkconfig.ws147_core_text.defaults`, then
+`sdkconfig.ws147_installed_worker_acceptance.defaults`, followed by
+`sdkconfig.ws147_shaped_install_5m.defaults`. The last profile preserves the
+previously qualified 5 MiB storage partition and 1,744,896-byte bundle slot.
+Set `$trustManifest` to the reviewed public JFSG trust manifest containing the
+device's accepted key ID.
 
 ```powershell
 $runtime = 'E:\Workspaces\Runtime-anonymous-grid-owner-20261206'
@@ -28,7 +29,7 @@ $buildDir = 'E:\Experiments\ws147-abi12-fractional-acceptance'
 $coreDir = 'E:\Experiments\render-core-0.15.0\jellyframe-render-core-0.15.0'
 idf.py -C "$runtime\ports\esp32s3-idf" -B $buildDir `
   -D "SDKCONFIG=$buildDir\sdkconfig" `
-  -D "SDKCONFIG_DEFAULTS=sdkconfig.ws147_core_text.defaults;sdkconfig.ws147_installed_worker_acceptance.defaults" `
+  -D "SDKCONFIG_DEFAULTS=sdkconfig.ws147_core_text.defaults;sdkconfig.ws147_installed_worker_acceptance.defaults;sdkconfig.ws147_shaped_install_5m.defaults" `
   -D "JELLYFRAME_RENDER_CORE_SOURCE_DIR=$coreDir" `
   -D "JELLYFRAME_JERRYSCRIPT_ROOT=E:\Workspaces\JellyFrame\third_party\jerryscript" `
   -D "JELLYFRAME_ESP32S3_PACKAGE_TRUST_MANIFEST=$trustManifest" `
@@ -64,16 +65,16 @@ runtime, with Band Shell disabled. The ELF alone is not hardware acceptance.
 - Windows source-override build and focused installed-frame admission tests
   passed with Core 0.15.0 / ABI12. The installed Core Text tests passed with
   BMP enabled and disabled. Runtime app and script-worker test suites passed.
-- The clean ESP-IDF checkout at commit
-  `c8fc5f643b7a7b0d3b182d3df610844e3dc9bd74` built Runtime commit
-  `654a92423aff4e75aead2b6d9b13d7b3ff39125b` with Core 0.15.0 / ABI12 and the
-  fractional-sampling profile. Its app BIN SHA-256 is
-  `dc3fc460e754e5602ac8a0a9f812f91bd06f5e116a744b94e24f7896b05a0648` and its
-  16 MiB factory image SHA-256 is
-  `c3e6ac51da4046ffe089d516118b02cebd64bfc569365253833290674ecdd696`. The
-  app fits the 8 MiB factory partition with 45% free. The manifest and provider
-  release validate the exact image and nonempty public trust receipt. No board
-  flash or hardware image acceptance is claimed by this build.
+- The clean ESP-IDF checkout built Runtime commit
+  `d44070592116bf5711ba93a4267fdfc84dcd6ec1` with the 5 MiB WS147 profile,
+  Core 0.15.0 / ABI12, and fractional image sampling. App BIN SHA-256 is
+  `0d07caafa0128fbfb906a525b12fa29159c2fff84d8f21aa01ec18e92b305436`; the
+  full factory image SHA-256 is
+  `38892f72a1703df3618577f1ed9ba051273f6228bc5f7c6586cc15efe9ea8fc5`. The
+  signed bundle limit is 1704 KiB, matching the 1,744,896-byte slot. Provider
+  packaging validates the partition table, exact factory/app identity, clean
+  IDF provenance, and nonempty device trust receipt. Hardware installation and
+  visual acceptance remain pending.
 
 Device acceptance still needs a signed app bundle with a deliberately
 fractional repeated BMP background. Install it through the WS147 lifecycle
