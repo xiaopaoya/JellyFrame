@@ -307,7 +307,7 @@ class Ws147DeviceProviderTests(unittest.TestCase):
             "storage": {"maxBundleBytes": 327680},
         }
         capabilities = {"boardId": "ws147", "runtimeVersion": "0.6.0-dev", "width": 172,
-                        "height": 320, "maxBundleBytes": 327680}
+                        "height": 320, "maxBundleBytes": 327680, "availableStorageBytes": 524288}
         identity = {"imageId": "org.jellyframe.ws147.developer", "profileId": "rect-172x320",
                     "imageVersion": "0.6.0-a2", "renderCoreVersion": "0.6.1",
                     "sourceRevision": "846118199b5719d11255240d2c8a8f7ce62d9d6a",
@@ -318,6 +318,15 @@ class Ws147DeviceProviderTests(unittest.TestCase):
         self.assertIn("9e32faced", str(raised.exception))
         self.assertIn("846118199", str(raised.exception))
         self.assertIn("or flash the Developer Image", str(raised.exception))
+
+        fractional = ["core.document", "core.paint", "paint.fractional-image-sampling"]
+        manifest["profile"]["featureFamilies"] = fractional
+        manifest["renderCore"].update(version="0.15.0", abi=12)
+        manifest["source"]["revision"] = identity["sourceRevision"]
+        identity.update(imageVersion=manifest["imageVersion"], renderCoreVersion="0.15.0",
+                        renderCoreAbi=12, featureFamilies=["core.document", "core.paint"])
+        device = provider.device_from_capabilities(config, capabilities, identity)
+        self.assertEqual(device["capabilities"]["featureFamilies"], fractional)
 
         contextual = ["core.document", "core.paint", "text.contextual-jfsp2", "text.contextual-layout"]
         manifest["profile"]["featureFamilies"] = contextual
