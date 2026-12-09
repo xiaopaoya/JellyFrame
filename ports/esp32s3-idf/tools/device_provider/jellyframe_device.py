@@ -33,7 +33,11 @@ sys.path.insert(0, str(_bundled_lib if _bundled_lib.is_dir() else ROOT / "tools"
 
 from device_image_manifest import DeviceImageManifestError, parse_device_image_manifest
 from device_install_package import read_install_package
-from device_render_core_capabilities import FEATURE_FAMILIES, supported_text_pipelines
+from device_render_core_capabilities import (
+    FEATURE_FAMILIES,
+    PROFILE_ONLY_FEATURE_FAMILIES,
+    supported_text_pipelines,
+)
 
 
 PROVIDER = {"id": "jellyframe-device", "version": PROVIDER_VERSION}
@@ -505,6 +509,8 @@ def device_from_capabilities(config: ProviderConfig, capabilities: dict[str, Any
     actual = (capabilities["boardId"], capabilities["runtimeVersion"], capabilities["width"], capabilities["height"], capabilities["maxBundleBytes"])
     if actual != expected:
         raise ProviderError("protocol-mismatch", "configured endpoint does not match its Developer Image manifest")
+    manifest_feature_families = set(manifest["profile"]["featureFamilies"])
+    wire_feature_families = manifest_feature_families - PROFILE_ONLY_FEATURE_FAMILIES
     expected_identity = {
         "imageId": manifest["imageId"],
         "profileId": manifest["profile"]["id"],
@@ -512,7 +518,10 @@ def device_from_capabilities(config: ProviderConfig, capabilities: dict[str, Any
         "renderCoreVersion": manifest["renderCore"]["version"],
         "sourceRevision": manifest["source"]["revision"],
         "renderCoreAbi": manifest["renderCore"]["abi"],
-        "featureFamilies": sorted(manifest["profile"]["featureFamilies"]),
+        # JFDP/1 has stable bits only for FEATURE_FAMILIES. Profile-only
+        # capabilities are validated against the exact image identity and
+        # their minimum Core ABI, but cannot appear in the device bitset.
+        "featureFamilies": sorted(wire_feature_families),
     }
     actual_identity = {
         "imageId": identity["imageId"],
@@ -542,7 +551,7 @@ def device_from_capabilities(config: ProviderConfig, capabilities: dict[str, Any
         "connected": True,
         "capabilities": {
             "display": display,
-            "featureFamilies": identity["featureFamilies"],
+            "featureFamilies": sorted(manifest_feature_families),
             "maxBundleBytes": capabilities["maxBundleBytes"],
             "availableStorageBytes": capabilities["availableStorageBytes"],
             "supportedOperations": supported_operations(config.manifest),
