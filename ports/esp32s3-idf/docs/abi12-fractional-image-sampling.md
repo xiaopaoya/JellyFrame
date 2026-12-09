@@ -61,7 +61,10 @@ runtime, with Band Shell disabled. The ELF alone is not hardware acceptance.
   v14 Worker frame and renders it through the installed provider and BMP adapter.
 - The JFDP provider preserves the fractional-sampling family as profile
   metadata for Core ABI12 and later without assigning it a new JFDP/1 feature
-  bit. Its release tests cover profile validation and manifest propagation.
+  bit. Runtime PR #174 fixes identity matching to compare wire-representable
+  families and retain ABI12 profile-only families from an exact matched
+  manifest. Provider unit, signed-provider and release tests passed 13/13,
+  18/18 and 9/9; PR and post-merge CI passed.
 - Windows source-override build and focused installed-frame admission tests
   passed with Core 0.15.0 / ABI12. The installed Core Text tests passed with
   BMP enabled and disabled. Runtime app and script-worker test suites passed.
@@ -73,12 +76,11 @@ runtime, with Band Shell disabled. The ELF alone is not hardware acceptance.
   `38892f72a1703df3618577f1ed9ba051273f6228bc5f7c6586cc15efe9ea8fc5`. The
   signed bundle limit is 1704 KiB, matching the 1,744,896-byte slot. Provider
   packaging validates the partition table, exact factory/app identity, clean
-  IDF provenance, and nonempty device trust receipt. Hardware installation and
-  visual acceptance remain pending.
+  IDF provenance, and nonempty device trust receipt.
 
 The prepared local artifacts are under
 `E:\Experiments\ws147-abi12-fractional-painter-5m-clean-idf-20261208` and
-`E:\Experiments\ws147-abi12-fractional-painter-5m-provider-release-20261208`.
+`E:\Experiments\ws147-abi12-fractional-painter-5m-provider-release-identity-fix-20261209`.
 The signed acceptance app is
 `E:\Experiments\ws147-fractional-sampling-app-20261207.jfsg` (28,820 bytes,
 SHA-256 `b9ca273ad3c419a39f9808e0d6f747fa7d7aeeef106f73af69f3bff1dd69d1ec`).
@@ -89,17 +91,27 @@ the device identity against this image manifest, run the bundled provider from
 its `provider` directory:
 
 ```powershell
-python jellyframe_device.py --output json --request-id fractional-acceptance-1 `
+python jellyframe_device.py --output jsonl --request-id fractional-acceptance-1 `
   --selector ws147-fractional-acceptance install `
   --bundle E:\Experiments\ws147-fractional-sampling-app-20261207.jfsg
 ```
 
-The 5 MiB partition profile changes storage boundaries. If the connected board
-does not already run the exact manifest image, use its full factory image and
-the approved storage reset procedure before installing the app. Do not infer
-physical acceptance from package verification or a successful lifecycle launch.
+On 2026-12-09 the connected COM19 board first reported the older
+`0.6.2-abi11-inline-stage1` image. After the approved 5 MiB factory reset, the
+16 MiB image above was written at offset zero with esptool v4.12.0. Esptool's
+write-and-verify completed with the factory SHA-256 recorded above. The fixed
+provider from the identity-fix release package then matched the device identity
+to image `0.6.2-abi12-fractional-painter5m1`, Core 0.15.0 / ABI12, source revision
+`d4407059...dcd6ec1`, 172×320 display and 1,744,896-byte slot. JFDP/1 omits the
+profile-only fractional family from its wire feature bitset; the provider
+reports that family only after the image identity and ABI12 manifest match.
 
-Device acceptance remains pending. Install the prepared signed app through the
-WS147 lifecycle endpoint, verify Core 0.15.0 / ABI12 and v14 frame selection,
-then check the rendered tile phase, crop behavior, and navigation on the board.
-Record the exact firmware and app identities with the result.
+The provider package was rebuilt with the identity fix. Its app BIN and factory
+image hashes still match the manifest above. The signed app JFSG SHA-256 is
+`b9ca273ad3c419a39f9808e0d6f747fa7d7aeeef106f73af69f3bff1dd69d1ec`. Device
+installation, using the identity-fix provider source before its package was
+rebuilt, returned `accepted` for all 28,820 bytes at registry generation 1.
+Launch returned `ok` for `org.jellyframe.acceptance.fractional` version 0.1.0.
+The application log endpoint returned no records. Human visual and
+touch acceptance remains pending, including FRAME 0/1 tile phase, clipping,
+NEXT interaction and comparison with the Chromium reference image.
